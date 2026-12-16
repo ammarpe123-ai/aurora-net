@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SignalCellularAlt
@@ -42,10 +42,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -53,6 +55,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.auroranet.app.R
+import com.auroranet.app.core.optimizer.SettingTarget
+import com.auroranet.app.data.optimizer.SettingIntents
 import com.auroranet.app.ui.AuroraViewModel
 import com.auroranet.app.ui.components.AuroraBackground
 import com.auroranet.app.ui.messageText
@@ -60,12 +64,14 @@ import com.auroranet.app.ui.screens.DashboardScreen
 import com.auroranet.app.ui.screens.DiagnosticsScreen
 import com.auroranet.app.ui.screens.HistoryScreen
 import com.auroranet.app.ui.screens.InsightsScreen
+import com.auroranet.app.ui.screens.OptimizeScreen
 import com.auroranet.app.ui.screens.SettingsScreen
 import com.auroranet.app.ui.screens.SignalScreen
 import com.auroranet.app.ui.screens.SpeedTestScreen
 import com.auroranet.app.ui.theme.isAuroraDark
 
 object Routes {
+    const val OPTIMIZE = "optimize"
     const val DASHBOARD = "dashboard"
     const val SIGNAL = "signal"
     const val TESTS = "tests"
@@ -78,10 +84,10 @@ object Routes {
 private data class BottomItem(val route: String, val labelRes: Int, val icon: ImageVector)
 
 private val bottomItems = listOf(
+    BottomItem(Routes.OPTIMIZE, R.string.tab_optimize, Icons.Rounded.Bolt),
     BottomItem(Routes.DASHBOARD, R.string.tab_dashboard, Icons.Rounded.SpaceDashboard),
     BottomItem(Routes.SIGNAL, R.string.tab_signal, Icons.Rounded.SignalCellularAlt),
     BottomItem(Routes.TESTS, R.string.tab_tests, Icons.Rounded.Science),
-    BottomItem(Routes.INSIGHTS, R.string.tab_insights, Icons.Rounded.Lightbulb),
     BottomItem(Routes.SETTINGS, R.string.tab_settings, Icons.Rounded.Settings),
 )
 
@@ -90,8 +96,9 @@ fun AuroraRoot(viewModel: AuroraViewModel) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
-    val currentRoute = backStackEntry?.destination?.route ?: Routes.DASHBOARD
+    val currentRoute = backStackEntry?.destination?.route ?: Routes.OPTIMIZE
     val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -103,6 +110,19 @@ fun AuroraRoot(viewModel: AuroraViewModel) {
             snackbarHostState.showSnackbar(snackbarMessage)
             viewModel.consumeMessage()
         }
+    }
+
+    val optimizerMessage = state.optimize.message?.let { messageText(it) }
+    LaunchedEffect(state.optimize.message) {
+        if (optimizerMessage != null) {
+            snackbarHostState.showSnackbar(optimizerMessage)
+            viewModel.consumeOptimizerMessage()
+        }
+    }
+
+    LifecycleResumeEffect(Unit) {
+        viewModel.onOptimizerResumed()
+        onPauseOrDispose { }
     }
 
     val darkTheme = isAuroraDark()
@@ -124,9 +144,30 @@ fun AuroraRoot(viewModel: AuroraViewModel) {
         ) { padding ->
             NavHost(
                 navController = navController,
-                startDestination = Routes.DASHBOARD,
+                startDestination = Routes.OPTIMIZE,
                 modifier = Modifier.padding(padding),
             ) {
+                composable(Routes.OPTIMIZE) {
+                    OptimizeScreen(
+                        state = state,
+                        onOptimize = viewModel::runOptimizer,
+                        onApplyAction = { action ->
+                            if (action.target == SettingTarget.PHONE_PERMISSION) {
+                                viewModel.onSettingActionOpened(action, opened = true)
+                                permissionLauncher.launch(Manifest.permission.READ_PHONE_STATE)
+                            } else {
+                                val opened = SettingIntents.open(context, action.target)
+                                viewModel.onSettingActionOpened(action, opened)
+                            }
+                        },
+                        onVerify = viewModel::verifyOptimizer,
+                        onUndo = {
+                            val opened = SettingIntents.open(context, SettingTarget.PRIVATE_DNS)
+                            viewModel.beginPrivateDnsRollback(opened)
+                        },
+                        onDismissOnboarding = { viewModel.updateSettings { it.copy(onboardingSeen = true) } },
+                    )
+                }
                 composable(Routes.DASHBOARD) {
                     DashboardScreen(
                         state = state,
@@ -239,7 +280,7 @@ private fun AuroraBottomBar(currentRoute: String, onNavigate: (String) -> Unit) 
 
 private fun NavHostController.navigateTopLevel(route: String) {
     navigate(route) {
-        popUpTo(Routes.DASHBOARD) { saveState = true }
+        popUpTo(Routes.OPTIMIZE) { saveState = true }
         launchSingleTop = true
         restoreState = true
     }

@@ -1,5 +1,6 @@
 package com.auroranet.app.ui
 
+import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -20,11 +21,22 @@ import com.auroranet.app.core.model.StopReason
 import com.auroranet.app.core.model.TransferDirection
 import com.auroranet.app.core.model.TransferResult
 import com.auroranet.app.core.model.Transport
+import com.auroranet.app.core.optimizer.ActionId
+import com.auroranet.app.core.optimizer.AssessStep
+import com.auroranet.app.core.optimizer.BaselineMeasurement
+import com.auroranet.app.core.optimizer.DataSaverState
+import com.auroranet.app.core.optimizer.OptimizerEngine
+import com.auroranet.app.core.optimizer.OutcomeEvaluator
+import com.auroranet.app.core.optimizer.RecommendedAction
+import com.auroranet.app.core.optimizer.SettingOutcome
+import com.auroranet.app.core.optimizer.SettingTarget
+import com.auroranet.app.core.optimizer.SettingVerifier
 import com.auroranet.app.core.rules.InsightEngine
 import com.auroranet.app.core.validation.EndpointValidator
 import com.auroranet.app.core.validation.UrlValidation
 import com.auroranet.app.data.diagnostics.DnsTargets
 import com.auroranet.app.data.diagnostics.ProbePresets
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -45,6 +57,7 @@ enum class UiMessage {
     HISTORY_CLEARED,
     ERROR_GENERIC,
     SPEED_ABORTED,
+    SETTINGS_UNAVAILABLE,
 }
 
 data class AuroraUiState(
@@ -62,6 +75,7 @@ data class AuroraUiState(
     val progressTotal: Int = 0,
     val phonePermissionGranted: Boolean = false,
     val message: UiMessage? = null,
+    val optimize: OptimizeUiState = OptimizeUiState(),
 ) {
     val speedEndpointConfigured: Boolean
         get() = settings.speedDownloadUrl.isNotBlank() &&
@@ -74,6 +88,7 @@ class AuroraViewModel(private val locator: ServiceLocator) : ViewModel() {
     val state: StateFlow<AuroraUiState> = _state.asStateFlow()
 
     private var activeJob: Job? = null
+    private var optimizerJob: Job? = null
     private var lastNetworkRecordAt = 0L
 
     init {
@@ -133,6 +148,11 @@ class AuroraViewModel(private val locator: ServiceLocator) : ViewModel() {
     fun onPhonePermissionResult(granted: Boolean) {
         _state.update { it.copy(phonePermissionGranted = granted) }
         refreshNetwork()
+        val pending = _state.value.optimize.pending
+        if (pending != null && pending.actionId == ActionId.GRANT_SIGNAL_PERMISSION) {
+            recordAction(pending.actionId, if (granted) ActionStatus.DETECTED else ActionStatus.NOT_DETECTED)
+            if (granted) _state.update { it.copy(optimize = it.optimize.copy(pending = null)) }
+        }
     }
 
     fun runLatencyTest(
@@ -308,6 +328,241 @@ class AuroraViewModel(private val locator: ServiceLocator) : ViewModel() {
         _state.update { it.copy(message = null) }
     }
 
+
+    // ---------- Optimizer ----------
+
+    /**
+     * The primary product flow: measure the current mobile path, probe which encrypted DNS providers
+     * actually work on this network, and turn that into concrete actions. Everything the app can do by
+     * itself is done here; everything Android reserves for the user is only opened, never faked.
+     */
+    fun runOptimizer() {
+        val current = _state.value
+        if (current.optimize.running) return
+        if (current.busy != Busy.IDLE) cancelActiveTest()
+
+        val network = locator.connectivity.snapshot()
+        val signal = locator.signal.snapshot()
+        val granted = locator.signal.hasPhonePermission()
+        val hosts = optimizerDnsHosts(current.settings.dnsHostsRaw)
+        val endpoint = optimizerEndpoint(current.settings)
+
+        _state.update {
+            it.copy(
+                network = network,
+                signal = signal,
+                phonePermissionGranted = granted,
+                optimize = it.optimize.copy(
+                    phase = OptimizePhase.ASSESSING,
+                    step = AssessStep.READING_SETTINGS,
+                    context = null,
+                    plan = null,
+                    records = emptyList(),
+                    pending = null,
+                    verification = null,
+                ),
+            )
+        }
+
+        optimizerJob = viewModelScope.launch {
+            try {
+                val context = locator.assessor.assess(
+                    network = network,
+                    signal = signal,
+                    signalPermissionGranted = granted,
+                    apiLevel = Build.VERSION.SDK_INT,
+                    dnsHosts = hosts,
+                    endpoint = endpoint,
+                ) { step -> updateStep(step) }
+                val plan = OptimizerEngine.plan(context)
+                _state.update {
+                    it.copy(
+                        optimize = it.optimize.copy(
+                            phase = OptimizePhase.READY,
+                            step = null,
+                            context = context,
+                            plan = plan,
+                            rollbackPrivateDns = context.privateDns,
+                        ),
+                    )
+                }
+            } catch (e: CancellationException) {
+                _state.update { it.copy(optimize = it.optimize.copy(phase = OptimizePhase.IDLE, step = null)) }
+                throw e
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        optimize = it.optimize.copy(
+                            phase = OptimizePhase.FAILED,
+                            step = null,
+                            message = UiMessage.ERROR_GENERIC,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    fun onSettingActionOpened(action: RecommendedAction, opened: Boolean) {
+        if (!opened) {
+            recordAction(action.id, ActionStatus.FAILED, action.resolverHost)
+            _state.update { it.copy(optimize = it.optimize.copy(message = UiMessage.SETTINGS_UNAVAILABLE)) }
+            return
+        }
+        recordAction(action.id, ActionStatus.SETTINGS_OPENED, action.resolverHost)
+        _state.update {
+            it.copy(
+                optimize = it.optimize.copy(
+                    pending = PendingSetting(
+                        target = action.target,
+                        actionId = action.id,
+                        expectedHostname = action.resolverHost,
+                    ),
+                ),
+            )
+        }
+    }
+
+    /**
+     * Called whenever the screen resumes. If the app had sent the user to a system screen, this reads
+     * the setting back: a change is only ever reported when Android reports the new value.
+     */
+    fun onOptimizerResumed() {
+        val pending = _state.value.optimize.pending ?: return
+        val privateDns = locator.systemNetwork.privateDns()
+        val dataSaver = locator.systemNetwork.dataSaver()
+        _state.update { state ->
+            state.copy(
+                optimize = state.optimize.copy(
+                    context = state.optimize.context?.copy(privateDns = privateDns, dataSaver = dataSaver),
+                ),
+            )
+        }
+
+        val outcome = SettingVerifier.evaluate(
+            target = pending.target,
+            expectedHostname = pending.expectedHostname,
+            privateDns = privateDns,
+            dataSaver = dataSaver,
+            phonePermissionGranted = locator.signal.hasPhonePermission(),
+        )
+
+        when (outcome) {
+            SettingOutcome.DETECTED -> {
+                recordAction(pending.actionId, ActionStatus.DETECTED, pending.expectedHostname)
+                _state.update { it.copy(optimize = it.optimize.copy(pending = null)) }
+                verifyOptimizer()
+            }
+            SettingOutcome.CONFIRM_BY_MEASUREMENT -> {
+                recordAction(pending.actionId, ActionStatus.CONFIRM_BY_MEASUREMENT)
+                _state.update { it.copy(optimize = it.optimize.copy(pending = null)) }
+            }
+            SettingOutcome.NOT_DETECTED ->
+                recordAction(pending.actionId, ActionStatus.NOT_DETECTED, pending.expectedHostname)
+        }
+    }
+
+    /** Re-runs exactly the same measurement pass so before and after are comparable. */
+    fun verifyOptimizer() {
+        val current = _state.value
+        if (current.optimize.running) return
+        val before = current.optimize.context?.baseline ?: BaselineMeasurement.EMPTY
+        val network = locator.connectivity.snapshot()
+        val hosts = optimizerDnsHosts(current.settings.dnsHostsRaw)
+        val endpoint = optimizerEndpoint(current.settings)
+
+        _state.update {
+            it.copy(
+                network = network,
+                optimize = it.optimize.copy(
+                    phase = OptimizePhase.VERIFYING,
+                    step = AssessStep.VERIFYING,
+                    verification = null,
+                ),
+            )
+        }
+        optimizerJob = viewModelScope.launch {
+            try {
+                val after = locator.assessor.remeasure(network, hosts, endpoint) { step -> updateStep(step) }
+                val comparisons = OutcomeEvaluator.compare(before, after)
+                _state.update {
+                    it.copy(
+                        optimize = it.optimize.copy(
+                            phase = OptimizePhase.VERIFIED,
+                            step = null,
+                            verification = OptimizerVerification(
+                                before = before,
+                                after = after,
+                                comparisons = comparisons,
+                                verdict = OutcomeEvaluator.verdict(comparisons),
+                            ),
+                        ),
+                    )
+                }
+            } catch (e: CancellationException) {
+                _state.update { it.copy(optimize = it.optimize.copy(phase = OptimizePhase.READY, step = null)) }
+                throw e
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        optimize = it.optimize.copy(
+                            phase = OptimizePhase.READY,
+                            step = null,
+                            message = UiMessage.ERROR_GENERIC,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    /** Reopens Private DNS with the value that was configured before the optimizer touched anything. */
+    fun beginPrivateDnsRollback(opened: Boolean) {
+        val rollback = _state.value.optimize.rollbackPrivateDns ?: return
+        if (!opened) {
+            recordAction(ActionId.RESTORE_PRIVATE_DNS, ActionStatus.FAILED, rollback.hostname)
+            _state.update { it.copy(optimize = it.optimize.copy(message = UiMessage.SETTINGS_UNAVAILABLE)) }
+            return
+        }
+        recordAction(ActionId.RESTORE_PRIVATE_DNS, ActionStatus.SETTINGS_OPENED, rollback.hostname)
+        _state.update {
+            it.copy(
+                optimize = it.optimize.copy(
+                    pending = PendingSetting(
+                        target = SettingTarget.PRIVATE_DNS,
+                        actionId = ActionId.RESTORE_PRIVATE_DNS,
+                        expectedHostname = rollback.hostname,
+                    ),
+                ),
+            )
+        }
+    }
+
+    fun consumeOptimizerMessage() {
+        _state.update { it.copy(optimize = it.optimize.copy(message = null)) }
+    }
+
+    private fun updateStep(step: AssessStep) {
+        _state.update { it.copy(optimize = it.optimize.copy(step = step)) }
+    }
+
+    private fun recordAction(id: ActionId, status: ActionStatus, resolverHost: String? = null) {
+        _state.update { state ->
+            val kept = state.optimize.records.filterNot { it.id == id }
+            state.copy(
+                optimize = state.optimize.copy(
+                    records = kept + ActionRecord(id, status, resolverHost, System.currentTimeMillis()),
+                ),
+            )
+        }
+    }
+
+    private fun optimizerDnsHosts(raw: String): List<String> =
+        DnsTargets.parse(raw).take(OPTIMIZER_DNS_HOSTS).ifEmpty { DnsTargets.defaults.take(OPTIMIZER_DNS_HOSTS) }
+
+    private fun optimizerEndpoint(settings: AuroraSettings) =
+        ProbePresets.resolve(settings.probePresetId, settings.customProbeHost) ?: ProbePresets.presets.first()
+
     private fun persist(record: HistoryRecord) {
         viewModelScope.launch { locator.history.append(record) }
     }
@@ -380,6 +635,7 @@ class AuroraViewModel(private val locator: ServiceLocator) : ViewModel() {
 
     private companion object {
         const val NETWORK_RECORD_INTERVAL_MS = 60_000L
+        const val OPTIMIZER_DNS_HOSTS = 2
     }
 
     private fun AuroraUiState.toInsightInput() = InsightInput(

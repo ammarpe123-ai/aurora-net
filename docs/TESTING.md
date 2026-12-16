@@ -2,63 +2,93 @@
 
 ## Automated tests
 
-### JVM unit tests — `./gradlew test` (or `testDebugUnitTest`)
+### JVM unit tests — `./gradlew testDebugUnitTest`
 
-72 tests in the debug variant (70 shared + 2 Robolectric smoke tests), no device required. They cover the parts where a wrong number would mislead the user, plus a Robolectric startup smoke test.
+140 tests in the debug variant, no device required. They cover the parts where a wrong number or a
+wrong claim would mislead the user.
 
 | File | Covers |
 | --- | --- |
-| `core/metrics/StatisticsTest.kt` | median (odd/even/empty), percentile interpolation and clamping, jitter, failure rate, bit-rate conversion, latency summary with failures, all-failure summaries, DNS summary |
-| `core/model/ModelMappingTest.kt` | RSRP/dBm/level quality thresholds and their boundaries, unknown/sentinel handling, `classify` precedence, snapshot quality, connection status mapping (online/limited/no internet/offline), settings clamping |
-| `core/rules/InsightEngineTest.kt` | every rule family: offline, unvalidated, Wi-Fi notice, VPN/metered info, roaming, no SIM, airplane, permission-missing, weak/fair signal, latency caution vs warning, jitter, failure rate, DNS slow/failures, missing speed endpoint, low vs good throughput, stable-path positive, severity ordering |
-| `core/validation/EndpointValidatorTest.kt` | HTTPS-only, empty, credentials, missing host, malformed, IPv4 octet range, IPv6 literals, host normalization, length limits |
-| `data/HistoryCodecTest.kt` | JSON round trip, corrupt/blank/legacy payloads, unknown-field tolerance, probe preset resolution, DNS target parsing/dedup/cap |
-| `ui/FormattingTest.kt` | decimal/percent/Mbps/kbps/byte/timestamp formatting and null handling |
-| `testDebug/.../StartupSmokeTest.kt` | Robolectric: the `Application` builds its service locator, and `DashboardScreen` composes with real string resources and theme (debug source set, because the Compose test host activity is a debug-only manifest entry) |
+| `core/optimizer/OptimizerEngineTest.kt` | offline/airplane plans, VPN coexistence (limit + plan shape), slow DNS, DNS failures, "no meaningful gain", blocked port 853 (no hostname suggested), pinned-to-broken resolver, "turn Private DNS back to automatic", already-best provider, unvalidated network ordering, Data Saver on/off, permission offer, no-telephony path, weak-signal network-mode advice, 5G suppression, the invariant that no `AUTOMATIC` action targets a system setting, and the automatic validation action |
+| `core/optimizer/PrivateDnsPlannerTest.kt` | best-validated selection, "no probe data ≠ everything blocked", the 25 % + 20 ms gain rule at its boundaries, failure-over-latency priority, switch/keep/turn-off decisions |
+| `core/optimizer/OutcomeEvaluatorTest.kt` | improved/worse/no-change/unknown, noise floors for ms and failure rate, missing data, mixed verdicts, inconclusive verdicts |
+| `core/optimizer/SettingVerifierTest.kt` | read-back of Private DNS (matching, unchanged, unreadable), automatic-mode confirmation, Data Saver state, granted/denied permission, measurement-only confirmation for radio refresh, targets with no readable value |
+| `core/optimizer/ResolverCatalogTest.kt` | catalog integrity (unique, scheme-free, lowercase hostnames), provider lookup normalisation, custom hostnames, probe-target de-duplication |
+| `core/optimizer/DnsWireQueryTest.kt` | DNS header/question encoding, trailing-dot normalisation, RFC 7858 length prefix, response validation (id, response bit, rcode, answer count, truncation) |
+| `core/metrics/StatisticsTest.kt` | median, percentile, jitter, failure rate, bit rate, latency/DNS summaries |
+| `core/model/ModelMappingTest.kt` | signal-quality thresholds, sentinels, connection status mapping, settings clamping |
+| `core/rules/InsightEngineTest.kt` | every diagnostic rule family and severity ordering |
+| `core/validation/EndpointValidatorTest.kt` | HTTPS-only, host/IP validation, normalisation, limits |
+| `data/HistoryCodecTest.kt` | JSON round trip, corrupt payloads, probe presets, DNS target parsing |
+| `ui/FormattingTest.kt` | number/unit formatting and null handling |
+| `testDebug/.../StartupSmokeTest.kt` | Robolectric: the service locator builds; the Optimize screen composes before the first run; it renders a real plan (action card, measured values, VPN limit); the Network screen composes |
 
 Run a single class:
 
 ```bash
-./gradlew testDebugUnitTest --tests "com.auroranet.app.core.rules.InsightEngineTest"
+./gradlew testDebugUnitTest --tests "com.auroranet.app.core.optimizer.OptimizerEngineTest"
 ```
 
 Reports: `app/build/reports/tests/testDebugUnitTest/index.html`.
 
 ### Instrumentation smoke test — `./gradlew connectedDebugAndroidTest`
 
-`app/src/androidTest/.../AuroraUiTest.kt` renders the design-system primitives (`StatusPill`,
-`GlassCard`) inside the real theme and asserts their text is displayed. It needs a device or emulator
-with API 26+.
+`app/src/androidTest/.../AuroraUiTest.kt` renders design-system primitives inside the real theme. It
+needs a device or emulator with API 26+.
 
-There is intentionally no test that performs real network probes: results would depend on the CI
-network and would make the suite flaky. Probe logic is tested at the calculator level instead.
+### What is deliberately not automated
+
+- No test performs real network I/O: results would depend on the CI network and make the suite flaky.
+  Probe *logic* is tested at the pure-function level (`DnsWireQuery`, planners, evaluators); the socket
+  code is bounded and defensive by construction.
+- No test asserts that a system setting changed: that would require a device plus permission to write
+  settings, which the app does not have by design.
 
 ## Manual QA matrix
 
-Run these on a physical phone with a SIM; each row lists the expected, honest outcome.
+Run these on a physical phone with a SIM. Each row lists the expected, honest outcome.
+
+### Optimizer
 
 | Scenario | Expected |
 | --- | --- |
-| Fresh install, permission not granted | Dashboard works; Signal shows the rationale card; Insights shows the informational permission card |
-| Grant `READ_PHONE_STATE` | Signal gauge and RSRP/RSRQ/SINR appear (values depend on radio); no crash |
-| Deny permission twice | No repeated prompts; rationale card remains; tests still work |
-| Airplane mode on | Dashboard "Offline"; Signal "Airplane mode"; Insights warning; no crash |
-| SIM removed / no service | Signal "No SIM" or "No data"; quality shows `—`; no invented dBm |
-| Dual-SIM device | Default subscription values shown; modem count displayed |
-| Wi-Fi on | Dashboard shows Wi-Fi and a notice; latency test still allowed with Wi-Fi context label |
-| Third-party VPN connected | VPN badge on Dashboard and in test reports; probes still run through the tunnel |
-| VPN disconnected | VPN badge disappears; context label switches to "Direct" |
-| Roaming | Warning insight; speed test discouraged in copy |
-| Latency test with default endpoint | Median/P95/jitter/failure tiles plus per-sample bars; result saved to History |
-| Latency test with custom invalid host | Inline error, nothing runs, message "That host is not valid." |
-| Cancel a running latency test | Job cancels, busy state clears, no partial report is stored |
+| Fresh install, first launch | Optimize tab is the start screen, onboarding card explains the four steps and that Android forbids automatic changes |
+| Optimize now, normal 4G | Progress steps appear; result shows DNS median, latency median, probe failures, current Private DNS, fastest working DNS |
+| Slow DNS (>120 ms) with a reachable resolver | An "Encrypted DNS checked" card (automatic) plus "Use a faster Private DNS" (needs confirmation) with the measured value and the exact hostname |
+| Tap "Open Android network settings" | Network & internet opens; steps name both the AOSP and MIUI paths |
+| Set the suggested Private DNS hostname, return | Status becomes "Change detected"; a verification measurement runs automatically; before/after numbers and a verdict appear |
+| Change nothing, return | Status stays "Change not seen yet"; nothing is claimed |
+| Private DNS already set to the fastest provider | "Nothing to change" card; no Private DNS action |
+| Network blocks port 853 (e.g. hotel Wi-Fi) | No Private DNS suggestion; "port 853 blocked" limit is shown |
+| Private DNS set to a blocked hostname | Action to switch to a validated provider, or back to Automatic when nothing answers |
+| Tap "Restore the previous setting" | The same screen opens with the captured value shown; after the change the state is verified again |
+| Third-party VPN connected | VPN badge on the result card, "A VPN app is active" limit, plan still produced, VPN untouched |
+| Airplane mode on | Single "Refresh the mobile connection" action with the airplane-mode reason |
+| Airplane-mode refresh applied | Status reads "Confirmed by measurement only"; the verification measurement is the confirmation |
+| Metered, latency ≥200 ms, Data Saver off | "Restrict background data" action; after enabling, a re-read shows "Change detected" |
+| Weak signal on LTE | "Check the preferred network mode" guidance; on 5G the card is absent |
+| `READ_PHONE_STATE` denied | "Allow signal reading" action; deny it → "Change not seen yet"; everything else still works |
+| Device without telephony (tablet/emulator) | No permission action, no signal advice, no crash |
+| No network at all | Only the connection-refresh action; DNS actions are not offered |
+| Settings screen missing on a vendor ROM | Snackbar "That settings screen was not found on this device", action marked failed |
+| Rotate during a measurement | ViewModel keeps running, result survives |
+
+### Diagnostics (unchanged behaviour)
+
+| Scenario | Expected |
+| --- | --- |
+| Grant `READ_PHONE_STATE` | Signal gauge and RSRP/RSRQ/SINR appear; no crash |
+| Deny twice | Rationale card remains, no repeated prompts, tests still work |
+| SIM removed / no service | "No SIM"/"No data"; quality shows `—` |
+| Latency test, default endpoint | Median/P95/jitter/failure tiles plus per-sample bars; saved to History |
+| Custom invalid host | Inline error, nothing runs |
+| Cancel a running test | Job cancels, busy clears, no partial report stored |
 | DNS benchmark | Median/P95/failures plus resolver path label; note says system DNS is untouched |
 | Speed test without consent | Run button disabled with an explanation |
-| Speed test with `http://` URL | Inline "Only HTTPS is allowed." error |
-| Speed test with a valid URL and 1 MB cap | Stops at the cap, reports bytes/duration/stop reason/timestamp/context |
-| Clear history | Confirmation dialog, then empty state and zero records |
-| Rotate device during a test | Activity recreates, ViewModel keeps running, results survive |
-| Switch language to Persian | RTL layout, Persian labels, numbers still readable |
+| Speed test with `http://` | Inline "Only HTTPS is allowed." |
+| Speed test with a valid URL and 1 MB cap | Stops at the cap; reports bytes, duration, stop reason, timestamp, context |
+| Clear history | Confirmation dialog, then empty state |
+| Switch language to Persian | RTL layout, Persian labels, numbers still readable, optimizer strings translated |
 
 ## CI
 
@@ -74,5 +104,6 @@ The workflow has no signing secrets and produces a debug-signed APK only.
 ## Not covered
 
 - No screenshot tests (no emulator in the build environment used to create this project).
+- No physical-device run of the optimizer (including the Redmi Note 9 Pro / MIUI 12 target device).
 - No performance/battery profiling.
-- No fuzzing of the JSON codec beyond the corrupt-input cases above.
+- No fuzzing beyond the corrupt-payload and malformed-response cases above.

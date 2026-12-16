@@ -2,125 +2,161 @@
 
 ![Android CI](https://github.com/ammarpe123-ai/aurora-net/actions/workflows/android.yml/badge.svg)
 
-A rootless, local-first diagnostics assistant for **mobile data (4G/5G)** on Android. It reads what
-Android actually exposes, measures latency/DNS/throughput with bounded probes, and explains the
-result with transparent rules. It never pretends to tune the radio, and it never opens a VPN.
+A rootless, local-first **mobile-data (4G/5G) optimizer and diagnostics** app for Android. It does
+not stop at measuring: it finds the concrete network settings that are actually wrong on *your*
+network, proves a fix works before you apply it, takes you to the exact Android screen, verifies the
+change, and measures before and after.
 
-- Kotlin 2.0, Jetpack Compose, Material 3, minSdk 26, target/compileSdk 35
-- English + Persian (RTL), light/dark themes
-- 72 JVM tests (including a Robolectric startup/composition smoke test) plus a Compose instrumentation test
-- No analytics, no accounts, no network calls except the probes you start
+It never opens a VPN, never asks for root, and never claims a speed-up it did not measure.
 
-## What it does
+- Kotlin 2.0, Jetpack Compose, Material 3, minSdk 26, target/compileSdk 35 (Android 12+ tuned)
+- English + Persian (RTL)
+- 140 JVM tests (including Robolectric composition tests) plus a Compose instrumentation test
+- No analytics, no accounts, no backend, no bundled speed-test server
 
-| Area | Behaviour |
+## Start here: what "optimize" means on Android
+
+A normal app **cannot** write system network settings: `Settings.Global` writes need
+`WRITE_SECURE_SETTINGS`, which only system apps hold. So an honest optimizer cannot be a button that
+silently "tunes" your phone. Aurora Net is built around what is genuinely possible:
+
+| Step | What Aurora Net does | Automatic? |
+| --- | --- | --- |
+| 1. Assess | Reads the active network, transport, validation, metering, VPN presence, Private DNS state, Data Saver state | yes |
+| 2. Baseline | Measures name-lookup latency and round-trip latency with bounded probes | yes |
+| 3. Validate | Opens a DNS-over-TLS (TCP 853) session to each public resolver and checks it really answers **on this network** | yes |
+| 4. Decide | Deterministic rules turn those measurements into at most a few concrete actions | yes |
+| 5. Apply | Opens the exact Android settings screen for the one change that is justified | needs your confirmation |
+| 6. Verify | Reads the setting back, then re-runs the same measurement pass | yes |
+| 7. Roll back | Reopens Private DNS with the value captured before the change | needs your confirmation |
+
+The validation step is the reason this is an optimizer and not a tip list: many carriers and captive
+networks block port 853, so blindly recommending "set Private DNS to a public resolver" is how apps
+break people's internet. Aurora Net probes first and refuses to suggest a resolver that does not answer
+here.
+
+## Capability matrix (non-root, Android 12+, third-party VPN allowed to stay connected)
+
+**(A) Applied automatically by the app**
+
+- Bounded measurement pass (2 DNS lookups, 3 TCP/TLS round trips, up to 4 DoT probes).
+- DNS-over-TLS reachability validation of each candidate resolver, including the one currently set.
+- Detection of the readable system state: Private DNS mode/hostname, airplane mode, Data Saver.
+- Capture of the previous Private DNS value so the change can be undone.
+- Reading the setting back after you change it, and the before/after comparison.
+
+None of these change your phone's network configuration. That is a platform limit, not a shortcut.
+
+**(B) Real changes you confirm in Android Settings (the app opens the exact screen and verifies it)**
+
+- **Private DNS (DNS over TLS)** — the strongest system-wide lever a normal app can lead you to.
+  Affects name resolution for all apps. Reversible in the same screen.
+- **Airplane-mode re-registration** — forces the phone to re-attach to the network when Android has
+  not validated the connection or probes are failing.
+- **Data Saver / background-data restriction** — reduces background traffic competing with the app in
+  the foreground on a metered, congested link.
+- **Preferred network mode / operator selection** — guidance when the signal is weak and the phone is
+  not on 5G; Android exposes no API to read or set this.
+- **Phone-state permission** — lets the app read signal strength; every other feature works without it.
+
+**(C) Diagnostics only (measurement, no control)**
+
+Latency, jitter, probe failure rate, DNS latency, throughput against a URL you configure, signal
+metrics, VPN presence and underlying transports, link estimates, the direct-vs-tunnel question.
+
+**(D) Impossible without root/privileged access (documented in-app, never faked)**
+
+Writing system DNS/network settings from the app, forcing LTE/5G bands or radio mode, APN editing,
+per-app routing or QoS, TCP/MTU tuning, ICMP packet-loss measurement, changing how other apps are
+routed, or guaranteeing a faster connection.
+
+## Screens
+
+| Screen | Role |
 | --- | --- |
-| Dashboard | Transport, cellular generation, validated internet, metering, roaming, VPN presence, link estimate, refresh |
-| Signal | RSRP/RSRQ/SINR/dBm and level **only when Android exposes them**; explicit "restricted / no SIM / airplane / unsupported" states |
-| Latency | TCP or HTTPS round trips to configurable endpoints; median, P95, jitter, failure rate, per-sample chart |
-| DNS | App-level resolution benchmark through `DnsResolver` (API 29+) or link properties; explicitly not a system DNS change |
-| Speed | Opt-in, byte- and time-capped GET (download) and chunked POST (upload) against **your** HTTPS URL |
-| Insights | Deterministic rules; each card shows the measured value and the threshold that fired |
-| History | Local JSON in DataStore, capped at 200 records, one-tap clear |
-| Settings | Theme, permission state, history, privacy, honest limitations |
+| **Optimize** (start) | The product: assess → validate → act → verify → roll back |
+| Network | Transport, validation, metering, roaming, VPN, link estimate, insights preview |
+| Signal | RSRP/RSRQ/SINR only when Android exposes them; explicit unavailable states |
+| Tests | Latency, DNS benchmark, speed test (opt-in, byte- and time-capped) |
+| Settings | Theme, permission, history, privacy, honest limitations |
 
-## What it deliberately does not do
+## What it deliberately never does
 
-- **No `VpnService`, no tunnel, no local VPN, no proxy, no packet interception.** Android allows one
-  active VPN; Aurora Net stays out of that slot so a third-party VPN (JumpJump, WireGuard, …) keeps
-  working. The app only *reports* that a VPN is active.
-- **No system DNS changes.** Android does not allow it from an app, and the UI says so.
-- **No radio/band/mode forcing, no root, no hidden settings mutation.**
-- **No promised speed improvement.** The app measures and explains; it does not tune anything.
-- **No ICMP ping.** Raw ICMP needs root or a privileged socket, so reachability is measured over
-  TCP/TLS instead. Failures are reported as failed probes, never as "packet loss".
-- **No bundled speed-test server.** You point it at a URL you control, so no third party is hammered.
+- **No `VpnService`, tunnel, local VPN, proxy or packet interception.** Android allows one VPN; Aurora
+  Net stays out of that slot so a third-party VPN (JumpJump, WireGuard, …) keeps working. It reports
+  that a VPN is present, never disables it, and never claims to know which route your traffic takes.
+- **No system-setting writes, no hidden settings mutation, no root, no privileged APIs.**
+- **No location permission**, so cell identity (CID/PCI/TAC) is intentionally unavailable.
+- **No promised speed-up.** Every number shown is measured or `—`.
+- **No bundled speed-test server.** You point the speed test at a URL you control.
 
 ## Install
 
-Grab the debug APK from the latest CI run:
+Grab the debug APK from CI:
 
-1. Open the **Actions** tab → newest green `Android CI` run → **Artifacts** → `aurora-net-debug-apk`.
-2. Unzip and install, or use adb:
+1. Open **Actions** → newest green `Android CI` run → **Artifacts** → `aurora-net-debug-apk`.
+2. Install it, or use adb:
 
 ```bash
 adb install -r app-debug.apk
 ```
 
-The debug build installs as `com.auroranet.app.debug` (separate from any release build) and is signed
-with the standard Android debug key — suitable for personal sideloading, not for distribution.
+The debug build installs as `com.auroranet.app.debug` and is signed with the standard Android debug
+key — fine for personal sideloading, not for distribution.
 
 ## Build locally
 
-Requirements: JDK 17+ (JDK 21 tested), Android SDK with platform 35 and build-tools 35.0.0.
-
 ```bash
-export ANDROID_HOME=$HOME/Android/Sdk      # or wherever your SDK lives
-./gradlew testDebugUnitTest               # 72 JVM tests
-./gradlew assembleDebug                   # app/build/outputs/apk/debug/app-debug.apk
-./gradlew connectedDebugAndroidTest       # optional: needs a device/emulator
+export JAVA_HOME=/path/to/jdk-21        # JDK 17+ works
+export ANDROID_HOME=/path/to/android-sdk # platform 35, build-tools 35.0.0
+./gradlew :app:testDebugUnitTest
+./gradlew :app:assembleDebug             # app/build/outputs/apk/debug/app-debug.apk
 ```
 
-The build needs `local.properties` with `sdk.dir=...` (git-ignored) or `ANDROID_HOME`/`ANDROID_SDK_ROOT`.
+`local.properties` with `sdk.dir=...` is git-ignored.
 
 ## Permissions
 
 | Permission | Why | Required? |
 | --- | --- | --- |
-| `INTERNET` | Latency, DNS and speed probes | Yes, for tests |
+| `INTERNET` | Latency, DNS, DoT validation and speed probes | Yes, for any measurement |
 | `ACCESS_NETWORK_STATE` | Transport, validation, metering, VPN detection | Yes (normal permission) |
-| `READ_PHONE_STATE` | Signal strength, radio type, SIM state | **Optional** — requested from the Signal screen with rationale; every other feature works without it |
+| `READ_PHONE_STATE` | Signal strength, radio type, SIM state | **Optional** — asked from Signal or the optimizer, denial is a normal state |
 
-`ACCESS_FINE_LOCATION`/`ACCESS_COARSE_LOCATION` are **never** requested, so cell identity
-(CID/PCI/TAC) is intentionally unavailable.
+No `ACCESS_FINE_LOCATION`/`ACCESS_COARSE_LOCATION`, no `QUERY_ALL_PACKAGES`, no foreground service.
 
 ## Privacy
 
-- Everything is stored on the device (DataStore). No account, no sync, no analytics, no ads.
-- History keeps numbers and transport tags only: no hostnames from your browsing, no identifiers, no location.
-- Cleartext traffic is disabled by `network_security_config.xml`; every probe is HTTPS.
-- No secrets or API keys exist in the app or the repository.
+- Everything stays on the device (DataStore). No account, sync, analytics or ads.
+- History keeps numbers and machine-readable tags only: no hostnames from your browsing, no identifiers.
+- Cleartext traffic is disabled; every probe is HTTPS or TLS.
+- The only outbound traffic is what you start: bounded probes and one DoT query per candidate resolver.
 
 ## Architecture at a glance
 
 ```mermaid
 flowchart LR
     UI[Compose screens] --> VM[AuroraViewModel]
-    VM --> CORE[core: models, metrics, rules, validation]
+    VM --> CORE[core: model, metrics, rules, optimizer, validation]
     VM --> CONN[ConnectivityRepository]
     VM --> SIG[SignalRepository]
-    VM --> DIAG[LatencyProbe / DnsBenchmark / SpeedTestRunner]
-    VM --> STORE[Settings + History stores]
+    VM --> ASSESS[NetworkAssessor]
+    ASSESS --> DIAG[LatencyProbe / DnsBenchmark / ResolverProbeClient]
+    ASSESS --> SYS[SystemNetworkSettings]
+    VM --> STORE[Settings + History]
     CONN --> CM[ConnectivityManager]
-    SIG --> TM[TelephonyManager / TelephonyCallback]
-    DIAG --> NET[HTTPS / TCP sockets]
-    STORE --> DS[DataStore]
+    SIG --> TM[TelephonyManager]
+    DIAG --> NET[TLS / TCP sockets]
 ```
 
-Details, thresholds and data flows: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-Android API constraints: [docs/ANDROID_LIMITATIONS.md](docs/ANDROID_LIMITATIONS.md).
-Test plan: [docs/TESTING.md](docs/TESTING.md). Build/release: [docs/RELEASE.md](docs/RELEASE.md).
+Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) ·
+API limits: [docs/ANDROID_LIMITATIONS.md](docs/ANDROID_LIMITATIONS.md) ·
+Tests: [docs/TESTING.md](docs/TESTING.md) · Release: [docs/RELEASE.md](docs/RELEASE.md).
 
-## Project layout
+## Honest limitations (short version)
 
-```
-app/src/main/kotlin/com/auroranet/app/
-├── AuroraApp.kt              Application + manual service locator
-├── MainActivity.kt           Edge-to-edge Compose host
-├── core/model/               Pure data models, thresholds enums, settings
-├── core/metrics/             Statistics + latency/DNS summarizers
-├── core/rules/               InsightEngine (deterministic recommendations)
-├── core/validation/          HTTPS/host validation, URL normalization
-├── data/connectivity/        ConnectivityManager snapshots + polling
-├── data/telephony/           Signal/SIM/network-type snapshots
-├── data/diagnostics/         Latency, DNS and speed-test runners
-├── data/local/               DataStore settings + history, JSON codec
-└── ui/                       Theme, components, screens, ViewModel, navigation
-```
-
-## Known limitations (short version)
-
-Signal detail depends on Android version, vendor and permissions; DNS results are app-level only;
-the speed test is a bounded sample, not a certified benchmark; VPN routing is detected but not
-controlled. The full list is in [docs/ANDROID_LIMITATIONS.md](docs/ANDROID_LIMITATIONS.md) and inside
-the app under Settings → Honest limitations.
+Android decides what an app may change, and on a non-root device that is almost nothing. The
+optimizer's value is that it only suggests changes it has validated on your current network, it proves
+the setting actually changed, and it shows the measured difference — including when there is none.
+Signal detail depends on the vendor, Private DNS may be overridden by an active VPN, and a single
+comparison on a mobile network is not proof of a permanent gain.

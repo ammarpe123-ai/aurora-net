@@ -14,6 +14,7 @@ data class AuroraSettings(
     val speedConsent: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val keepHistory: Boolean = true,
+    val onboardingSeen: Boolean = false,
 ) {
     companion object {
         const val MIN_SAMPLES = 3
