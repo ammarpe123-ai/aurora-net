@@ -1,0 +1,331 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Aurora Net</string>
+
+    <!-- Navigation -->
+    <string name="tab_dashboard">Dashboard</string>
+    <string name="tab_signal">Signal</string>
+    <string name="tab_tests">Tests</string>
+    <string name="tab_insights">Insights</string>
+    <string name="tab_settings">Settings</string>
+
+    <!-- Actions -->
+    <string name="action_refresh">Refresh</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_clear">Clear</string>
+    <string name="action_confirm">Delete</string>
+    <string name="action_back">Back</string>
+    <string name="action_open">Open</string>
+    <string name="action_see_all">See all</string>
+    <string name="action_increase">Increase</string>
+    <string name="action_decrease">Decrease</string>
+
+    <!-- Connection status -->
+    <string name="status_online">Online</string>
+    <string name="status_limited">Limited</string>
+    <string name="status_no_internet">No internet</string>
+    <string name="status_offline">Offline</string>
+    <string name="status_collecting">Reading network state…</string>
+
+    <string name="transport_cellular">Mobile data</string>
+    <string name="transport_wifi">Wi-Fi</string>
+    <string name="transport_ethernet">Ethernet</string>
+    <string name="transport_bluetooth">Bluetooth</string>
+    <string name="transport_vpn">VPN</string>
+    <string name="transport_other">Other</string>
+    <string name="transport_none">No network</string>
+
+    <string name="badge_vpn">VPN</string>
+    <string name="badge_metered">Metered</string>
+
+    <string name="value_yes">Yes</string>
+    <string name="value_no">No</string>
+    <string name="value_unknown">Unknown</string>
+    <string name="value_unavailable">Not available</string>
+    <string name="value_direct">Direct</string>
+    <string name="value_unmetered">Unmetered</string>
+
+    <string name="unit_ms">ms</string>
+    <string name="unit_db">dB</string>
+    <string name="unit_dbm">dBm</string>
+    <string name="unit_mbps">Mbps</string>
+    <string name="unit_mb">MB</string>
+    <string name="unit_seconds">s</string>
+
+    <!-- Dashboard -->
+    <string name="dashboard_title">Network</string>
+    <string name="dashboard_subtitle">Mobile data diagnostics</string>
+    <string name="dashboard_offline_hint">Android reports no default network. Check airplane mode, the SIM and mobile data.</string>
+    <string name="dashboard_vpn_note">Aurora Net never opens a VPN. If another VPN app is connected, tests follow its tunnel; Aurora Net only reports that a VPN is present.</string>
+    <string name="hint_cellular_active">The cellular path is active.</string>
+    <string name="hint_wifi_active">Wi-Fi is active. Turn it off to measure mobile data.</string>
+    <string name="hint_vpn_active">Traffic is routed through the active VPN tunnel.</string>
+    <string name="hint_not_validated">Connected, but Android has not validated internet access.</string>
+
+    <string name="label_validated">Internet validated</string>
+    <string name="label_metered">Metered</string>
+    <string name="label_roaming">Roaming</string>
+    <string name="label_link">Link estimate</string>
+    <string name="label_underlying">Underlying transport</string>
+    <string name="label_context">Test context</string>
+
+    <string name="metrics_title">Last measurements</string>
+    <string name="metrics_subtitle">From this session, not a stored benchmark</string>
+    <string name="metric_latency">Latency</string>
+    <string name="metric_jitter">Jitter</string>
+    <string name="metric_dns">DNS</string>
+    <string name="metric_median">Median</string>
+    <string name="metric_p95">P95</string>
+    <string name="metric_failure_rate">Failures</string>
+    <string name="metric_failures">Failures</string>
+    <string name="metric_range">Range</string>
+    <string name="metrics_last_speed">Last download: %1$s Mbps</string>
+
+    <!-- Insights -->
+    <string name="insights_title">Insights</string>
+    <string name="insights_subtitle">Rule-based, from your measurements</string>
+    <string name="insights_preview_subtitle">Latest signals</string>
+    <string name="insights_empty">Run a test to get recommendations.</string>
+    <string name="insights_transparency">These are deterministic rules, not AI. Each card shows the measured value and the threshold that triggered it.</string>
+
+    <string name="severity_warning">Action</string>
+    <string name="severity_caution">Check</string>
+    <string name="severity_info">Info</string>
+    <string name="severity_positive">Good</string>
+
+    <string name="insight_collecting_title">Collecting network state</string>
+    <string name="insight_collecting_body">Aurora Net is reading the current connection from Android.</string>
+    <string name="insight_offline_title">No active connection</string>
+    <string name="insight_offline_body">Android reports no default network. Check airplane mode, the SIM and mobile data.</string>
+    <string name="insight_no_validated_internet_title">Connected, internet not validated</string>
+    <string name="insight_no_validated_internet_body">The network is up but Android has not confirmed internet access. Captive portals or carrier issues can cause this.</string>
+    <string name="insight_wifi_notice_title">Wi-Fi is the active transport</string>
+    <string name="insight_wifi_notice_body">This app is tuned for mobile data. Turn Wi-Fi off to measure the cellular path.</string>
+    <string name="insight_vpn_active_title">VPN is active</string>
+    <string name="insight_vpn_active_body">Measurements follow the active VPN tunnel. Aurora Net does not manage or inspect that tunnel.</string>
+    <string name="insight_metered_title">Metered connection</string>
+    <string name="insight_metered_body">Data may count against your plan. Keep probes short and skip speed tests you do not need.</string>
+    <string name="insight_roaming_title">Roaming</string>
+    <string name="insight_roaming_body">You are on a visited network. Data may be expensive; avoid throughput tests.</string>
+    <string name="insight_no_sim_title">No SIM detected</string>
+    <string name="insight_no_sim_body">Android reports no usable SIM. Signal values cannot exist without one.</string>
+    <string name="insight_airplane_title">Airplane mode is on</string>
+    <string name="insight_airplane_body">The radio is disabled by the system. Turn airplane mode off to measure mobile data.</string>
+    <string name="insight_permission_title">Signal values are restricted</string>
+    <string name="insight_permission_body">Grant the phone-state permission to read signal strength. Everything else works without it.</string>
+    <string name="insight_weak_signal_title">Weak signal</string>
+    <string name="insight_weak_signal_body">Reported signal is low. Physical position and building structure matter more than any app setting.</string>
+    <string name="insight_fair_signal_title">Moderate signal</string>
+    <string name="insight_fair_signal_body">Signal is usable but not strong. Expect variability in throughput.</string>
+    <string name="insight_high_latency_title">High latency</string>
+    <string name="insight_high_latency_body">Round-trip time is high. This can come from the radio path, the carrier, or a VPN.</string>
+    <string name="insight_jitter_title">Unstable latency</string>
+    <string name="insight_jitter_body">Response times vary between probes, which hurts calls and interactive apps.</string>
+    <string name="insight_failures_title">Probe failures</string>
+    <string name="insight_failures_body">Some probes did not complete. This is a reachability failure rate, not packet loss.</string>
+    <string name="insight_dns_slow_title">Slow DNS resolution</string>
+    <string name="insight_dns_slow_body">Name lookups are slow. Check Private DNS or the VPN DNS configuration in Android settings.</string>
+    <string name="insight_dns_failures_title">DNS failures</string>
+    <string name="insight_dns_failures_body">Some lookups failed. The resolver path may be broken or filtering responses.</string>
+    <string name="insight_speed_endpoint_title">No speed-test endpoint</string>
+    <string name="insight_speed_endpoint_body">Aurora Net bundles no default server. Set an HTTPS URL you control to measure throughput.</string>
+    <string name="insight_low_throughput_title">Low throughput</string>
+    <string name="insight_low_throughput_body">Measured download is low for this sample. One transfer is not a verdict; retest before concluding.</string>
+    <string name="insight_good_throughput_title">Healthy throughput</string>
+    <string name="insight_good_throughput_body">Measured download is comfortable for typical mobile use.</string>
+    <string name="insight_stable_title">Stable path</string>
+    <string name="insight_stable_body">Recent probes show low latency and no failures. Nothing to fix right now.</string>
+
+    <string name="insight_evidence_ms">Measured %1$s ms · threshold %2$s ms</string>
+    <string name="insight_evidence_percent">Measured %1$s%% · threshold %2$s%%</string>
+    <string name="insight_evidence_mbps">Measured %1$s Mbps · threshold %2$s Mbps</string>
+    <string name="insight_evidence_dbm">Measured %1$s dBm</string>
+    <string name="insight_evidence_value">Measured %1$s</string>
+
+    <!-- Tests -->
+    <string name="tests_title">Tests</string>
+    <string name="tests_subtitle">Bounded, opt-in measurements</string>
+    <string name="tests_card_subtitle">Latency and DNS</string>
+    <string name="speed_card_subtitle">Opt-in, capped</string>
+    <string name="speed_open">Open speed test</string>
+    <string name="speed_promo_body">Measures throughput against a URL you configure. No server is bundled.</string>
+
+    <string name="latency_title">Latency and reachability</string>
+    <string name="latency_subtitle">TCP or HTTPS round trips</string>
+    <string name="latency_custom">Custom</string>
+    <string name="latency_custom_host">Host (no scheme)</string>
+    <string name="latency_samples">Samples</string>
+    <string name="latency_run">Run latency test</string>
+    <string name="latency_running">%1$d of %2$d probes</string>
+    <string name="latency_endpoint">Endpoint</string>
+    <string name="latency_method">Method</string>
+    <string name="latency_failures_caption">%1$d of %2$d failed</string>
+    <string name="latency_error_hint">Last error: %1$s</string>
+    <string name="latency_note">Aurora Net does not use ICMP ping: raw ICMP needs root and carriers often block it. Failures here are failed probes, not packet loss.</string>
+
+    <string name="dns_title">DNS resolution</string>
+    <string name="dns_subtitle">App-level lookups, benchmark only</string>
+    <string name="dns_hosts">Hosts (comma separated)</string>
+    <string name="dns_run">Run DNS benchmark</string>
+    <string name="dns_resolver">Resolver path</string>
+    <string name="dns_queries_caption">%1$d queries</string>
+    <string name="dns_note">Android does not let apps change system DNS. This test measures lookups only; it never modifies your device or VPN DNS settings.</string>
+
+    <string name="probe_gstatic">Google 204</string>
+    <string name="probe_cloudflare">Cloudflare trace</string>
+    <string name="probe_cloudflare_tcp">Cloudflare TCP</string>
+
+    <!-- Speed test -->
+    <string name="speed_title">Speed test</string>
+    <string name="speed_subtitle">Conservative, capped measurement</string>
+    <string name="speed_consent_title">I understand this uses mobile data</string>
+    <string name="speed_consent_body">Aurora Net sends a bounded request to the URL you configure and reports exactly how many bytes and how long it took.</string>
+    <string name="speed_endpoint_title">Endpoint</string>
+    <string name="speed_download_url">Download URL (HTTPS)</string>
+    <string name="speed_upload_url">Upload URL (HTTPS, optional)</string>
+    <string name="speed_url_hint">Use a URL you control or are allowed to test.</string>
+    <string name="speed_upload_hint">Uploads need an endpoint that accepts POST. Leave empty to skip.</string>
+    <string name="speed_error_https">Only HTTPS is allowed.</string>
+    <string name="speed_error_empty">URL is empty.</string>
+    <string name="speed_error_malformed">URL is malformed.</string>
+    <string name="speed_error_credentials">Credentials in URLs are not allowed.</string>
+    <string name="speed_max_mb">Data cap</string>
+    <string name="speed_max_seconds">Time cap</string>
+    <string name="speed_run">Run speed test</string>
+    <string name="speed_running_download">Downloading…</string>
+    <string name="speed_running_upload">Uploading…</string>
+    <string name="speed_need_consent">Turn on the consent switch to enable the test.</string>
+    <string name="speed_download">Download</string>
+    <string name="speed_upload">Upload</string>
+    <string name="speed_bytes">Transferred</string>
+    <string name="speed_duration">Duration</string>
+    <string name="speed_stop_reason">Stopped by</string>
+    <string name="speed_error">Error</string>
+    <string name="speed_timestamp">Measured at</string>
+    <string name="speed_no_result">No result yet.</string>
+    <string name="speed_result_caveat">One transfer through one connection is a rough sample. Server capacity, radio conditions and any VPN affect the number.</string>
+    <string name="speed_no_default_note">No default test server is bundled, so no third-party service is hammered. Set an HTTPS URL you control.</string>
+    <string name="speed_method_note">Download is a GET capped by bytes and time. Upload is a chunked POST. Both stop at the limits you set.</string>
+
+    <string name="stop_completed">Completed</string>
+    <string name="stop_byte_limit">Data cap reached</string>
+    <string name="stop_time_limit">Time cap reached</string>
+    <string name="stop_error">Error</string>
+    <string name="stop_not_configured">Not configured</string>
+
+    <!-- Signal -->
+    <string name="signal_title">Signal</string>
+    <string name="signal_subtitle">Only values Android exposes to apps</string>
+    <string name="signal_state_available">Available</string>
+    <string name="signal_state_restricted">Restricted</string>
+    <string name="signal_state_no_sim">No SIM</string>
+    <string name="signal_state_airplane">Airplane mode</string>
+    <string name="signal_state_unsupported">No telephony</string>
+    <string name="signal_state_unknown">No data</string>
+    <string name="signal_body_available">Signal values are being read from the radio.</string>
+    <string name="signal_body_restricted">Signal strength needs the phone-state permission. Every other screen works without it.</string>
+    <string name="signal_body_no_sim">Android reports no usable SIM, so there is no signal to read.</string>
+    <string name="signal_body_airplane">The radio is switched off by the system.</string>
+    <string name="signal_body_unsupported">This device does not expose a telephony radio.</string>
+    <string name="signal_body_unknown">The radio reported no values. This is common with no service.</string>
+    <string name="signal_gauge_caption">%1$s signal</string>
+    <string name="signal_level_value">Level %1$s of %2$s</string>
+    <string name="signal_metrics_title">Radio metrics</string>
+    <string name="signal_rsrp">RSRP</string>
+    <string name="signal_rsrq">RSRQ</string>
+    <string name="signal_sinr">SINR</string>
+    <string name="signal_restricted_note">Values Android does not expose are shown as —. 5G NR detail needs Android 10 or newer.</string>
+    <string name="signal_device_title">Device and SIM</string>
+    <string name="signal_operator">Operator</string>
+    <string name="signal_network_type">Network type</string>
+    <string name="signal_sim">SIM</string>
+    <string name="signal_data_enabled">Mobile data</string>
+    <string name="signal_roaming">Roaming</string>
+    <string name="signal_modems">Modems</string>
+    <string name="signal_location_note">Cell identity (CID/PCI/TAC) needs location permission, so Aurora Net never requests location and never shows it.</string>
+
+    <string name="quality_excellent">Excellent</string>
+    <string name="quality_good">Good</string>
+    <string name="quality_fair">Fair</string>
+    <string name="quality_weak">Weak</string>
+    <string name="quality_very_weak">Very weak</string>
+
+    <string name="sim_ready">Ready</string>
+    <string name="sim_absent">Absent</string>
+    <string name="sim_pin_required">PIN required</string>
+    <string name="sim_puk_required">PUK required</string>
+    <string name="sim_network_locked">Network locked</string>
+    <string name="sim_perm_disabled">Permanently disabled</string>
+    <string name="sim_not_ready">Not ready</string>
+
+    <string name="permission_title">Phone permission</string>
+    <string name="permission_body">READ_PHONE_STATE is used only to read signal strength and radio type. It is optional; every other feature works without it. Location is never requested.</string>
+    <string name="permission_grant">Grant permission</string>
+    <string name="permission_granted">Granted</string>
+    <string name="permission_not_granted">Not granted</string>
+
+    <!-- History -->
+    <string name="history_title">History</string>
+    <string name="history_subtitle">Local to this device</string>
+    <string name="history_empty">No measurements yet. Run a test to start the history.</string>
+    <string name="history_count">%1$d records</string>
+    <string name="history_clear">Clear history</string>
+    <string name="history_clear_desc">Deletes every stored measurement</string>
+    <string name="history_clear_confirm">Delete all stored measurements? This cannot be undone.</string>
+    <string name="history_local_note">History stores numbers and transport tags only: no hostnames from your browsing, no identifiers, no location.</string>
+    <string name="history_trend_title">Latency trend</string>
+    <string name="history_trend_subtitle">Median of each saved latency test</string>
+    <string name="history_kind_latency">Latency</string>
+    <string name="history_kind_dns">DNS</string>
+    <string name="history_kind_speed">Speed</string>
+    <string name="history_kind_network">Network</string>
+    <string name="history_summary_latency">Median %1$s ms · P95 %2$s ms · failures %3$s%%</string>
+    <string name="history_summary_dns">Median %1$s ms · failures %2$s%%</string>
+    <string name="history_summary_speed">↓ %1$s Mbps · ↑ %2$s Mbps</string>
+    <string name="history_summary_network">Link %1$s down · %2$s up</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_subtitle">Preferences and privacy</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_language_note">English and Persian are both included. Layout follows the device language and supports right-to-left.</string>
+    <string name="settings_permission">Phone permission</string>
+    <string name="settings_permission_subtitle">Optional signal access</string>
+    <string name="settings_data">Data and storage</string>
+    <string name="settings_keep_history">Keep local history</string>
+    <string name="settings_keep_history_desc">Stores measurements on this device only</string>
+    <string name="settings_privacy">Privacy</string>
+    <string name="settings_about">About</string>
+    <string name="privacy_local_only">Everything stays on this device. No account, no sync.</string>
+    <string name="privacy_no_vpn">No VPN service: the app never takes the single Android VPN slot.</string>
+    <string name="privacy_no_dns_change">No system DNS changes. Android does not allow them from an app.</string>
+    <string name="privacy_no_analytics">No analytics, ads or crash uploads.</string>
+    <string name="privacy_no_location">Location permission is never requested.</string>
+
+    <string name="about_version">Version</string>
+    <string name="about_package">Package</string>
+    <string name="about_body">A personal diagnostics assistant for mobile data. Built with Kotlin and Jetpack Compose.</string>
+    <string name="about_limitations_title">Honest limitations</string>
+    <string name="about_limit_vpn_slot">Android allows one active VPN. Aurora Net is not a VPN and cannot run beside another VPN app as a second tunnel.</string>
+    <string name="about_limit_dns">App-level DNS tests do not change system or VPN DNS.</string>
+    <string name="about_limit_radio">No radio, band or network-mode changes: those need privileged access.</string>
+    <string name="about_limit_icmp">No ICMP ping; reachability is measured with TCP and TLS.</string>
+    <string name="about_limit_speed">Throughput is a bounded sample, not a certified speed test.</string>
+    <string name="about_limit_signal">Signal values depend on the Android version, the device vendor and granted permissions.</string>
+    <string name="about_license_note">No speed improvement is promised. This app measures and explains; it does not tune the radio.</string>
+
+    <!-- Messages -->
+    <string name="msg_latency_saved">Latency test saved to history.</string>
+    <string name="msg_dns_saved">DNS benchmark saved to history.</string>
+    <string name="msg_speed_saved">Speed test saved to history.</string>
+    <string name="msg_needs_consent">Enable the consent switch first.</string>
+    <string name="msg_needs_endpoint">Set a valid HTTPS URL first.</string>
+    <string name="msg_invalid_endpoint">That host is not valid.</string>
+    <string name="msg_history_cleared">History cleared.</string>
+    <string name="msg_error_generic">Something went wrong. Nothing was saved.</string>
+    <string name="msg_speed_aborted">The transfer failed. Check the URL and the connection.</string>
+
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+</resources>

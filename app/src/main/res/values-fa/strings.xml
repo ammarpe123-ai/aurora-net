@@ -1,0 +1,329 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Navigation -->
+    <string name="tab_dashboard">داشبورد</string>
+    <string name="tab_signal">سیگنال</string>
+    <string name="tab_tests">آزمون‌ها</string>
+    <string name="tab_insights">بینش‌ها</string>
+    <string name="tab_settings">تنظیمات</string>
+
+    <!-- Actions -->
+    <string name="action_refresh">بازخوانی</string>
+    <string name="action_cancel">انصراف</string>
+    <string name="action_clear">پاک کردن</string>
+    <string name="action_confirm">حذف</string>
+    <string name="action_back">بازگشت</string>
+    <string name="action_open">باز کردن</string>
+    <string name="action_see_all">مشاهدهٔ همه</string>
+    <string name="action_increase">افزایش</string>
+    <string name="action_decrease">کاهش</string>
+
+    <!-- Connection status -->
+    <string name="status_online">آنلاین</string>
+    <string name="status_limited">محدود</string>
+    <string name="status_no_internet">بدون اینترنت</string>
+    <string name="status_offline">آفلاین</string>
+    <string name="status_collecting">در حال خواندن وضعیت شبکه…</string>
+
+    <string name="transport_cellular">دادهٔ همراه</string>
+    <string name="transport_wifi">وای‌فای</string>
+    <string name="transport_ethernet">اترنت</string>
+    <string name="transport_bluetooth">بلوتوث</string>
+    <string name="transport_vpn">وی‌پی‌ان</string>
+    <string name="transport_other">سایر</string>
+    <string name="transport_none">بدون شبکه</string>
+
+    <string name="badge_vpn">وی‌پی‌ان</string>
+    <string name="badge_metered">مصرفی</string>
+
+    <string name="value_yes">بله</string>
+    <string name="value_no">خیر</string>
+    <string name="value_unknown">نامشخص</string>
+    <string name="value_unavailable">در دسترس نیست</string>
+    <string name="value_direct">مستقیم</string>
+    <string name="value_unmetered">بدون محدودیت مصرف</string>
+
+    <string name="unit_ms">ms</string>
+    <string name="unit_db">dB</string>
+    <string name="unit_dbm">dBm</string>
+    <string name="unit_mbps">Mbps</string>
+    <string name="unit_mb">MB</string>
+    <string name="unit_seconds">ثانیه</string>
+
+    <!-- Dashboard -->
+    <string name="dashboard_title">شبکه</string>
+    <string name="dashboard_subtitle">عیب‌یابی دادهٔ همراه</string>
+    <string name="dashboard_offline_hint">اندروید هیچ شبکهٔ پیش‌فرضی گزارش نمی‌کند. حالت هواپیما، سیم‌کارت و دادهٔ همراه را بررسی کنید.</string>
+    <string name="dashboard_vpn_note">اورورا نت هرگز وی‌پی‌ان باز نمی‌کند. اگر برنامهٔ دیگری وی‌پی‌ان را فعال کرده باشد، آزمون‌ها از همان تونل عبور می‌کنند؛ این برنامه فقط وجود وی‌پی‌ان را گزارش می‌دهد.</string>
+    <string name="hint_cellular_active">مسیر دادهٔ همراه فعال است.</string>
+    <string name="hint_wifi_active">وای‌فای فعال است. برای سنجش دادهٔ همراه آن را خاموش کنید.</string>
+    <string name="hint_vpn_active">ترافیک از تونل وی‌پی‌ان فعال عبور می‌کند.</string>
+    <string name="hint_not_validated">اتصال برقرار است، اما اندروید دسترسی به اینترنت را تأیید نکرده است.</string>
+
+    <string name="label_validated">اعتبار اینترنت</string>
+    <string name="label_metered">مصرفی</string>
+    <string name="label_roaming">رومینگ</string>
+    <string name="label_link">برآورد پیوند</string>
+    <string name="label_underlying">انتقال زیرین</string>
+    <string name="label_context">زمینهٔ آزمون</string>
+
+    <string name="metrics_title">آخرین اندازه‌گیری‌ها</string>
+    <string name="metrics_subtitle">از همین نشست، نه یک بنچمارک ذخیره‌شده</string>
+    <string name="metric_latency">تأخیر</string>
+    <string name="metric_jitter">نوسان</string>
+    <string name="metric_dns">دی‌ان‌اس</string>
+    <string name="metric_median">میانه</string>
+    <string name="metric_p95">صدک ۹۵</string>
+    <string name="metric_failure_rate">شکست‌ها</string>
+    <string name="metric_failures">شکست‌ها</string>
+    <string name="metric_range">بازه</string>
+    <string name="metrics_last_speed">آخرین دانلود: %1$s Mbps</string>
+
+    <!-- Insights -->
+    <string name="insights_title">بینش‌ها</string>
+    <string name="insights_subtitle">قاعده‌محور، بر پایهٔ اندازه‌گیری‌های شما</string>
+    <string name="insights_preview_subtitle">آخرین نشانه‌ها</string>
+    <string name="insights_empty">برای دریافت پیشنهادها یک آزمون اجرا کنید.</string>
+    <string name="insights_transparency">این‌ها قاعده‌های قطعی‌اند، نه هوش مصنوعی. هر کارت مقدار اندازه‌گیری‌شده و آستانهٔ محرک را نشان می‌دهد.</string>
+
+    <string name="severity_warning">اقدام</string>
+    <string name="severity_caution">بررسی</string>
+    <string name="severity_info">اطلاع</string>
+    <string name="severity_positive">خوب</string>
+
+    <string name="insight_collecting_title">در حال خواندن وضعیت شبکه</string>
+    <string name="insight_collecting_body">اورورا نت اتصال فعلی را از اندروید می‌خواند.</string>
+    <string name="insight_offline_title">اتصال فعالی نیست</string>
+    <string name="insight_offline_body">اندروید هیچ شبکهٔ پیش‌فرضی گزارش نمی‌کند. حالت هواپیما، سیم‌کارت و دادهٔ همراه را بررسی کنید.</string>
+    <string name="insight_no_validated_internet_title">متصل، اما اینترنت تأیید نشده</string>
+    <string name="insight_no_validated_internet_body">شبکه برپاست ولی اندروید دسترسی به اینترنت را تأیید نکرده است. صفحهٔ ورود شبکه یا مشکل اپراتور می‌تواند دلیل باشد.</string>
+    <string name="insight_wifi_notice_title">وای‌فای انتقال فعال است</string>
+    <string name="insight_wifi_notice_body">این برنامه برای دادهٔ همراه ساخته شده است. برای سنجش مسیر همراه، وای‌فای را خاموش کنید.</string>
+    <string name="insight_vpn_active_title">وی‌پی‌ان فعال است</string>
+    <string name="insight_vpn_active_body">اندازه‌گیری‌ها از تونل وی‌پی‌ان فعال عبور می‌کنند. اورورا نت آن تونل را مدیریت یا بازرسی نمی‌کند.</string>
+    <string name="insight_metered_title">اتصال مصرفی</string>
+    <string name="insight_metered_body">داده ممکن است از بستهٔ شما کم شود. کاوش‌ها را کوتاه نگه دارید و آزمون سرعت غیرضروری را رها کنید.</string>
+    <string name="insight_roaming_title">رومینگ</string>
+    <string name="insight_roaming_body">روی شبکهٔ مهمان هستید. داده ممکن است گران باشد؛ از آزمون سرعت پرهیز کنید.</string>
+    <string name="insight_no_sim_title">سیم‌کارتی شناسایی نشد</string>
+    <string name="insight_no_sim_body">اندروید سیم‌کارت قابل استفاده‌ای گزارش نمی‌کند. بدون آن سیگنالی وجود ندارد.</string>
+    <string name="insight_airplane_title">حالت هواپیما روشن است</string>
+    <string name="insight_airplane_body">رادیو توسط سیستم خاموش شده است. برای سنجش دادهٔ همراه آن را خاموش کنید.</string>
+    <string name="insight_permission_title">مقادیر سیگنال محدود است</string>
+    <string name="insight_permission_body">برای خواندن قدرت سیگنال، مجوز وضعیت تلفن را بدهید. بقیهٔ امکانات بدون آن کار می‌کنند.</string>
+    <string name="insight_weak_signal_title">سیگنال ضعیف</string>
+    <string name="insight_weak_signal_body">سیگنال گزارش‌شده پایین است. موقعیت فیزیکی و ساخت‌وساز بیش از هر تنظیم برنامه‌ای اثر می‌گذارند.</string>
+    <string name="insight_fair_signal_title">سیگنال متوسط</string>
+    <string name="insight_fair_signal_body">سیگنال قابل استفاده است اما قوی نیست. انتظار نوسان در سرعت داشته باشید.</string>
+    <string name="insight_high_latency_title">تأخیر بالا</string>
+    <string name="insight_high_latency_body">زمان رفت‌وبرگشت زیاد است. این می‌تواند از مسیر رادیویی، اپراتور یا وی‌پی‌ان باشد.</string>
+    <string name="insight_jitter_title">تأخیر ناپایدار</string>
+    <string name="insight_jitter_body">زمان پاسخ بین کاوش‌ها متفاوت است؛ این برای تماس و برنامه‌های تعاملی بد است.</string>
+    <string name="insight_failures_title">شکست کاوش‌ها</string>
+    <string name="insight_failures_body">برخی کاوش‌ها کامل نشدند. این نرخ شکست دسترسی‌پذیری است، نه افت بسته.</string>
+    <string name="insight_dns_slow_title">تفکیک دی‌ان‌اس کند</string>
+    <string name="insight_dns_slow_body">جست‌وجوی نام کند است. دی‌ان‌اس خصوصی یا تنظیم دی‌ان‌اس وی‌پی‌ان را در تنظیمات اندروید بررسی کنید.</string>
+    <string name="insight_dns_failures_title">شکست دی‌ان‌اس</string>
+    <string name="insight_dns_failures_body">برخی جست‌وجوها شکست خوردند. مسیر حل‌کننده ممکن است خراب یا فیلترکننده باشد.</string>
+    <string name="insight_speed_endpoint_title">نقطهٔ آزمون سرعت تنظیم نشده</string>
+    <string name="insight_speed_endpoint_body">اورورا نت سرور پیش‌فرضی ندارد. برای سنجش سرعت یک نشانی HTTPS در اختیار خودتان تنظیم کنید.</string>
+    <string name="insight_low_throughput_title">سرعت پایین</string>
+    <string name="insight_low_throughput_body">دانلود اندازه‌گیری‌شده برای این نمونه پایین است. یک انتقال حکم نهایی نیست؛ دوباره آزمون کنید.</string>
+    <string name="insight_good_throughput_title">سرعت سالم</string>
+    <string name="insight_good_throughput_body">دانلود اندازه‌گیری‌شده برای استفادهٔ معمول همراه کافی است.</string>
+    <string name="insight_stable_title">مسیر پایدار</string>
+    <string name="insight_stable_body">کاوش‌های اخیر تأخیر کم و بدون شکست نشان می‌دهند. اکنون چیزی برای اصلاح نیست.</string>
+
+    <string name="insight_evidence_ms">اندازه‌گیری‌شده %1$s ms · آستانه %2$s ms</string>
+    <string name="insight_evidence_percent">اندازه‌گیری‌شده %1$s%% · آستانه %2$s%%</string>
+    <string name="insight_evidence_mbps">اندازه‌گیری‌شده %1$s Mbps · آستانه %2$s Mbps</string>
+    <string name="insight_evidence_dbm">اندازه‌گیری‌شده %1$s dBm</string>
+    <string name="insight_evidence_value">اندازه‌گیری‌شده %1$s</string>
+
+    <!-- Tests -->
+    <string name="tests_title">آزمون‌ها</string>
+    <string name="tests_subtitle">اندازه‌گیری‌های محدود و اختیاری</string>
+    <string name="tests_card_subtitle">تأخیر و دی‌ان‌اس</string>
+    <string name="speed_card_subtitle">اختیاری، با سقف</string>
+    <string name="speed_open">باز کردن آزمون سرعت</string>
+    <string name="speed_promo_body">سرعت را در برابر نشانی‌ای که خودتان تنظیم می‌کنید می‌سنجد. هیچ سروری همراه برنامه نیست.</string>
+
+    <string name="latency_title">تأخیر و دسترسی‌پذیری</string>
+    <string name="latency_subtitle">رفت‌وبرگشت TCP یا HTTPS</string>
+    <string name="latency_custom">سفارشی</string>
+    <string name="latency_custom_host">میزبان (بدون پروتکل)</string>
+    <string name="latency_samples">نمونه‌ها</string>
+    <string name="latency_run">اجرای آزمون تأخیر</string>
+    <string name="latency_running">%1$d از %2$d کاوش</string>
+    <string name="latency_endpoint">نقطهٔ پایانی</string>
+    <string name="latency_method">روش</string>
+    <string name="latency_failures_caption">%1$d از %2$d ناموفق</string>
+    <string name="latency_error_hint">آخرین خطا: %1$s</string>
+    <string name="latency_note">اورورا نت از پینگ ICMP استفاده نمی‌کند: ICMP خام به روت نیاز دارد و اپراتورها اغلب آن را می‌بندند. شکست در اینجا یعنی کاوش ناموفق، نه افت بسته.</string>
+
+    <string name="dns_title">تفکیک دی‌ان‌اس</string>
+    <string name="dns_subtitle">جست‌وجوی سطح برنامه، فقط برای سنجش</string>
+    <string name="dns_hosts">میزبان‌ها (با کاما جدا کنید)</string>
+    <string name="dns_run">اجرای سنجش دی‌ان‌اس</string>
+    <string name="dns_resolver">مسیر حل‌کننده</string>
+    <string name="dns_queries_caption">%1$d پرس‌وجو</string>
+    <string name="dns_note">اندروید اجازه نمی‌دهد برنامه‌ها دی‌ان‌اس سیستم را تغییر دهند. این آزمون فقط جست‌وجوها را می‌سنجد و هرگز تنظیمات دی‌ان‌اس دستگاه یا وی‌پی‌ان را تغییر نمی‌دهد.</string>
+
+    <string name="probe_gstatic">گوگل ۲۰۴</string>
+    <string name="probe_cloudflare">کلاودفلر</string>
+    <string name="probe_cloudflare_tcp">کلاودفلر TCP</string>
+
+    <!-- Speed test -->
+    <string name="speed_title">آزمون سرعت</string>
+    <string name="speed_subtitle">اندازه‌گیری محافظه‌کارانه و محدود</string>
+    <string name="speed_consent_title">می‌دانم که این آزمون دادهٔ همراه مصرف می‌کند</string>
+    <string name="speed_consent_body">اورورا نت درخواستی محدود به نشانی تنظیم‌شده می‌فرستد و دقیقاً تعداد بایت و مدت زمان را گزارش می‌کند.</string>
+    <string name="speed_endpoint_title">نقطهٔ پایانی</string>
+    <string name="speed_download_url">نشانی دانلود (HTTPS)</string>
+    <string name="speed_upload_url">نشانی آپلود (HTTPS، اختیاری)</string>
+    <string name="speed_url_hint">نشانی‌ای را به کار ببرید که در اختیار شماست یا اجازهٔ آزمونش را دارید.</string>
+    <string name="speed_upload_hint">آپلود به نقطه‌ای نیاز دارد که POST را بپذیرد. برای صرف‌نظر، خالی بگذارید.</string>
+    <string name="speed_error_https">فقط HTTPS مجاز است.</string>
+    <string name="speed_error_empty">نشانی خالی است.</string>
+    <string name="speed_error_malformed">نشانی معتبر نیست.</string>
+    <string name="speed_error_credentials">گذاشتن نام کاربری و گذرواژه در نشانی مجاز نیست.</string>
+    <string name="speed_max_mb">سقف داده</string>
+    <string name="speed_max_seconds">سقف زمان</string>
+    <string name="speed_run">اجرای آزمون سرعت</string>
+    <string name="speed_running_download">در حال دانلود…</string>
+    <string name="speed_running_upload">در حال آپلود…</string>
+    <string name="speed_need_consent">برای فعال شدن آزمون، کلید رضایت را روشن کنید.</string>
+    <string name="speed_download">دانلود</string>
+    <string name="speed_upload">آپلود</string>
+    <string name="speed_bytes">انتقال‌یافته</string>
+    <string name="speed_duration">مدت</string>
+    <string name="speed_stop_reason">دلیل توقف</string>
+    <string name="speed_error">خطا</string>
+    <string name="speed_timestamp">زمان اندازه‌گیری</string>
+    <string name="speed_no_result">هنوز نتیجه‌ای نیست.</string>
+    <string name="speed_result_caveat">یک انتقال روی یک اتصال نمونهٔ خامی است. ظرفیت سرور، شرایط رادیویی و وی‌پی‌ان روی عدد اثر می‌گذارند.</string>
+    <string name="speed_no_default_note">هیچ سرور پیش‌فرضی همراه برنامه نیست تا به سرویس‌های دیگران فشار نیاید. نشانی HTTPS خودتان را تنظیم کنید.</string>
+    <string name="speed_method_note">دانلود یک GET محدود به بایت و زمان است. آپلود یک POST جریانی است. هر دو در حد تعیین‌شده متوقف می‌شوند.</string>
+
+    <string name="stop_completed">کامل شد</string>
+    <string name="stop_byte_limit">رسیدن به سقف داده</string>
+    <string name="stop_time_limit">رسیدن به سقف زمان</string>
+    <string name="stop_error">خطا</string>
+    <string name="stop_not_configured">تنظیم نشده</string>
+
+    <!-- Signal -->
+    <string name="signal_title">سیگنال</string>
+    <string name="signal_subtitle">فقط مقادیری که اندروید به برنامه‌ها می‌دهد</string>
+    <string name="signal_state_available">در دسترس</string>
+    <string name="signal_state_restricted">محدود</string>
+    <string name="signal_state_no_sim">بدون سیم‌کارت</string>
+    <string name="signal_state_airplane">حالت هواپیما</string>
+    <string name="signal_state_unsupported">بدون تلفن همراه</string>
+    <string name="signal_state_unknown">بدون داده</string>
+    <string name="signal_body_available">مقادیر سیگنال از رادیو خوانده می‌شود.</string>
+    <string name="signal_body_restricted">قدرت سیگنال به مجوز وضعیت تلفن نیاز دارد. بقیهٔ صفحه‌ها بدون آن کار می‌کنند.</string>
+    <string name="signal_body_no_sim">اندروید سیم‌کارت قابل استفاده‌ای گزارش نمی‌کند، پس سیگنالی برای خواندن نیست.</string>
+    <string name="signal_body_airplane">رادیو توسط سیستم خاموش شده است.</string>
+    <string name="signal_body_unsupported">این دستگاه رادیوی تلفن همراه ندارد.</string>
+    <string name="signal_body_unknown">رادیو مقداری گزارش نکرد. این حالت بدون پوشش رایج است.</string>
+    <string name="signal_gauge_caption">سیگنال %1$s</string>
+    <string name="signal_level_value">سطح %1$s از %2$s</string>
+    <string name="signal_metrics_title">سنجه‌های رادیو</string>
+    <string name="signal_rsrp">RSRP</string>
+    <string name="signal_rsrq">RSRQ</string>
+    <string name="signal_sinr">SINR</string>
+    <string name="signal_restricted_note">مقادیری که اندروید ارائه نمی‌دهد با — نشان داده می‌شوند. جزئیات 5G NR به اندروید ۱۰ یا جدیدتر نیاز دارد.</string>
+    <string name="signal_device_title">دستگاه و سیم‌کارت</string>
+    <string name="signal_operator">اپراتور</string>
+    <string name="signal_network_type">نوع شبکه</string>
+    <string name="signal_sim">سیم‌کارت</string>
+    <string name="signal_data_enabled">دادهٔ همراه</string>
+    <string name="signal_roaming">رومینگ</string>
+    <string name="signal_modems">مودم‌ها</string>
+    <string name="signal_location_note">شناسهٔ سلول (CID/PCI/TAC) به مجوز مکان نیاز دارد؛ اورورا نت هرگز مجوز مکان نمی‌خواهد و آن را نمایش نمی‌دهد.</string>
+
+    <string name="quality_excellent">عالی</string>
+    <string name="quality_good">خوب</string>
+    <string name="quality_fair">متوسط</string>
+    <string name="quality_weak">ضعیف</string>
+    <string name="quality_very_weak">بسیار ضعیف</string>
+
+    <string name="sim_ready">آماده</string>
+    <string name="sim_absent">وجود ندارد</string>
+    <string name="sim_pin_required">نیازمند PIN</string>
+    <string name="sim_puk_required">نیازمند PUK</string>
+    <string name="sim_network_locked">قفل شبکه</string>
+    <string name="sim_perm_disabled">غیرفعال دائمی</string>
+    <string name="sim_not_ready">آماده نیست</string>
+
+    <string name="permission_title">مجوز وضعیت تلفن</string>
+    <string name="permission_body">READ_PHONE_STATE فقط برای خواندن قدرت سیگنال و نوع رادیو استفاده می‌شود. اختیاری است و بقیهٔ امکانات بدون آن کار می‌کنند. مجوز مکان هرگز درخواست نمی‌شود.</string>
+    <string name="permission_grant">دادن مجوز</string>
+    <string name="permission_granted">داده شده</string>
+    <string name="permission_not_granted">داده نشده</string>
+
+    <!-- History -->
+    <string name="history_title">تاریخچه</string>
+    <string name="history_subtitle">فقط روی این دستگاه</string>
+    <string name="history_empty">هنوز اندازه‌گیری‌ای نیست. برای شروع تاریخچه یک آزمون اجرا کنید.</string>
+    <string name="history_count">%1$d رکورد</string>
+    <string name="history_clear">پاک کردن تاریخچه</string>
+    <string name="history_clear_desc">همهٔ اندازه‌گیری‌های ذخیره‌شده حذف می‌شوند</string>
+    <string name="history_clear_confirm">همهٔ اندازه‌گیری‌های ذخیره‌شده حذف شوند؟ این کار برگشت‌پذیر نیست.</string>
+    <string name="history_local_note">تاریخچه فقط عدد و برچسب نوع انتقال ذخیره می‌کند: نه نام میزبان‌های گشت‌وگذار، نه شناسه، نه مکان.</string>
+    <string name="history_trend_title">روند تأخیر</string>
+    <string name="history_trend_subtitle">میانهٔ هر آزمون تأخیر ذخیره‌شده</string>
+    <string name="history_kind_latency">تأخیر</string>
+    <string name="history_kind_dns">دی‌ان‌اس</string>
+    <string name="history_kind_speed">سرعت</string>
+    <string name="history_kind_network">شبکه</string>
+    <string name="history_summary_latency">میانه %1$s ms · صدک ۹۵ %2$s ms · شکست %3$s%%</string>
+    <string name="history_summary_dns">میانه %1$s ms · شکست %2$s%%</string>
+    <string name="history_summary_speed">↓ %1$s Mbps · ↑ %2$s Mbps</string>
+    <string name="history_summary_network">پیوند %1$s دانلود · %2$s آپلود</string>
+
+    <!-- Settings -->
+    <string name="settings_title">تنظیمات</string>
+    <string name="settings_subtitle">ترجیح‌ها و حریم خصوصی</string>
+    <string name="settings_appearance">ظاهر</string>
+    <string name="settings_language_note">انگلیسی و فارسی هر دو موجودند. چیدمان از زبان دستگاه پیروی می‌کند و راست‌به‌چپ را پشتیبانی می‌کند.</string>
+    <string name="settings_permission">مجوز وضعیت تلفن</string>
+    <string name="settings_permission_subtitle">دسترسی اختیاری به سیگنال</string>
+    <string name="settings_data">داده و ذخیره‌سازی</string>
+    <string name="settings_keep_history">نگه‌داشتن تاریخچهٔ محلی</string>
+    <string name="settings_keep_history_desc">اندازه‌گیری‌ها فقط روی این دستگاه ذخیره می‌شوند</string>
+    <string name="settings_privacy">حریم خصوصی</string>
+    <string name="settings_about">درباره</string>
+    <string name="privacy_local_only">همه‌چیز روی این دستگاه می‌ماند. بدون حساب، بدون همگام‌سازی.</string>
+    <string name="privacy_no_vpn">بدون سرویس وی‌پی‌ان: برنامه هرگز تنها جایگاه وی‌پی‌ان اندروید را نمی‌گیرد.</string>
+    <string name="privacy_no_dns_change">بدون تغییر دی‌ان‌اس سیستم. اندروید چنین اجازه‌ای به برنامه نمی‌دهد.</string>
+    <string name="privacy_no_analytics">بدون تحلیل، تبلیغ یا ارسال گزارش خطا.</string>
+    <string name="privacy_no_location">مجوز مکان هرگز درخواست نمی‌شود.</string>
+
+    <string name="about_version">نسخه</string>
+    <string name="about_package">بسته</string>
+    <string name="about_body">دستیار شخصی عیب‌یابی دادهٔ همراه. ساخته‌شده با Kotlin و Jetpack Compose.</string>
+    <string name="about_limitations_title">محدودیت‌های واقعی</string>
+    <string name="about_limit_vpn_slot">اندروید فقط یک وی‌پی‌ان فعال را می‌پذیرد. اورورا نت وی‌پی‌ان نیست و نمی‌تواند به‌عنوان تونل دوم کنار وی‌پی‌ان دیگری اجرا شود.</string>
+    <string name="about_limit_dns">آزمون دی‌ان‌اس در سطح برنامه، دی‌ان‌اس سیستم یا وی‌پی‌ان را تغییر نمی‌دهد.</string>
+    <string name="about_limit_radio">بدون تغییر رادیو، باند یا حالت شبکه: این‌ها دسترسی ویژه می‌خواهند.</string>
+    <string name="about_limit_icmp">بدون پینگ ICMP؛ دسترسی‌پذیری با TCP و TLS سنجیده می‌شود.</string>
+    <string name="about_limit_speed">سرعت یک نمونهٔ محدود است، نه آزمون سرعت رسمی.</string>
+    <string name="about_limit_signal">مقادیر سیگنال به نسخهٔ اندروید، سازنده و مجوزها بستگی دارند.</string>
+    <string name="about_license_note">هیچ بهبود سرعتی وعده داده نمی‌شود. این برنامه می‌سنجد و توضیح می‌دهد؛ رادیو را تنظیم نمی‌کند.</string>
+
+    <!-- Messages -->
+    <string name="msg_latency_saved">آزمون تأخیر در تاریخچه ذخیره شد.</string>
+    <string name="msg_dns_saved">سنجش دی‌ان‌اس در تاریخچه ذخیره شد.</string>
+    <string name="msg_speed_saved">آزمون سرعت در تاریخچه ذخیره شد.</string>
+    <string name="msg_needs_consent">ابتدا کلید رضایت را روشن کنید.</string>
+    <string name="msg_needs_endpoint">ابتدا یک نشانی HTTPS معتبر تنظیم کنید.</string>
+    <string name="msg_invalid_endpoint">این میزبان معتبر نیست.</string>
+    <string name="msg_history_cleared">تاریخچه پاک شد.</string>
+    <string name="msg_error_generic">خطایی رخ داد. چیزی ذخیره نشد.</string>
+    <string name="msg_speed_aborted">انتقال ناموفق بود. نشانی و اتصال را بررسی کنید.</string>
+
+    <string name="theme_system">سیستم</string>
+    <string name="theme_light">روشن</string>
+    <string name="theme_dark">تاریک</string>
+</resources>
