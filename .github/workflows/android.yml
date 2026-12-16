@@ -48,6 +48,14 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Cache Robolectric android-all runtime
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ runner.os }}-4.14.1-api34-v1
+          restore-keys: |
+            robolectric-${{ runner.os }}-4.14.1-
+
       - name: Unit tests
         run: ./gradlew --no-daemon --stacktrace testDebugUnitTest
 
