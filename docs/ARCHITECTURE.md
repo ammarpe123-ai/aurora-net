@@ -121,6 +121,16 @@ IDLE → ASSESSING → READY ─┬→ (user opens a setting) → ON_RESUME read
   `OutcomeEvaluator` (10 % / 5 ms noise floor; a failure-rate floor of 2 points).
 - `beginPrivateDnsRollback(opened)` reopens the same screen with the captured value.
 
+Rollback is a small pure type, `RollbackPlan(previous, applied)`, recomputed at the start of every run by
+`RollbackCapture.next`:
+
+- the first run captures the value Android reports *before* anything is applied;
+- re-running keeps that original target while the setting still differs from it, so "restore previous"
+  cannot silently become "re-apply what the app just helped you set";
+- if the setting already matches the capture again (you reverted it), the pending undo is dropped;
+- `applied` is set only when Android reports the new value, and `canRestore` additionally requires a
+  readable captured value, so the undo card never offers to restore something the app never read.
+
 ### Measurement budget
 
 | Step | Cost |

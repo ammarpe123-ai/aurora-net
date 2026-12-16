@@ -11,7 +11,7 @@ It never opens a VPN, never asks for root, and never claims a speed-up it did no
 
 - Kotlin 2.0, Jetpack Compose, Material 3, minSdk 26, target/compileSdk 35 (Android 12+ tuned)
 - English + Persian (RTL)
-- 140 JVM tests (including Robolectric composition tests) plus a Compose instrumentation test
+- 156 JVM tests (including Robolectric composition tests) plus a Compose instrumentation test
 - No analytics, no accounts, no backend, no bundled speed-test server
 
 ## Start here: what "optimize" means on Android
@@ -28,7 +28,7 @@ silently "tunes" your phone. Aurora Net is built around what is genuinely possib
 | 4. Decide | Deterministic rules turn those measurements into at most a few concrete actions | yes |
 | 5. Apply | Opens the exact Android settings screen for the one change that is justified | needs your confirmation |
 | 6. Verify | Reads the setting back, then re-runs the same measurement pass | yes |
-| 7. Roll back | Reopens Private DNS with the value captured before the change | needs your confirmation |
+| 7. Roll back | Reopens Private DNS with the value captured before the change; the card appears only after Android confirmed the change and only if that value was readable | needs your confirmation |
 
 The validation step is the reason this is an optimizer and not a tip list: many carriers and captive
 networks block port 853, so blindly recommending "set Private DNS to a public resolver" is how apps
@@ -42,7 +42,8 @@ here.
 - Bounded measurement pass (2 DNS lookups, 3 TCP/TLS round trips, up to 4 DoT probes).
 - DNS-over-TLS reachability validation of each candidate resolver, including the one currently set.
 - Detection of the readable system state: Private DNS mode/hostname, airplane mode, Data Saver.
-- Capture of the previous Private DNS value so the change can be undone.
+- Capture of the previous Private DNS value so the change can be undone, kept stable across later runs
+  (re-measuring never moves the undo target onto the value the app just helped you set).
 - Reading the setting back after you change it, and the before/after comparison.
 
 None of these change your phone's network configuration. That is a platform limit, not a shortcut.

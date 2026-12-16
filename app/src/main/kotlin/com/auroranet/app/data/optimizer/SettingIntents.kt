@@ -20,31 +20,40 @@ object SettingIntents {
 
     private const val ACTION_DATA_SAVER = "android.settings.DATA_SAVER_SETTINGS"
 
+    /**
+     * `FLAG_ACTIVITY_NEW_TASK` is set on every candidate: without it, `startActivity` from a non-Activity
+     * context throws `AndroidRuntimeException`, which the fallback loop would swallow and misreport as
+     * "this device has no such screen".
+     */
     fun candidateIntents(target: SettingTarget): List<Intent> = when (target) {
-        SettingTarget.PRIVATE_DNS -> listOf(
-            Intent(Settings.ACTION_WIRELESS_SETTINGS),
-            Intent(Settings.ACTION_SETTINGS),
+        SettingTarget.PRIVATE_DNS -> intentsOf(
+            Settings.ACTION_WIRELESS_SETTINGS,
+            Settings.ACTION_SETTINGS,
         )
 
-        SettingTarget.AIRPLANE_MODE -> listOf(
-            Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS),
-            Intent(Settings.ACTION_WIRELESS_SETTINGS),
-            Intent(Settings.ACTION_SETTINGS),
+        SettingTarget.AIRPLANE_MODE -> intentsOf(
+            Settings.ACTION_AIRPLANE_MODE_SETTINGS,
+            Settings.ACTION_WIRELESS_SETTINGS,
+            Settings.ACTION_SETTINGS,
         )
 
-        SettingTarget.DATA_SAVER -> listOf(
-            Intent(ACTION_DATA_SAVER),
-            Intent(Settings.ACTION_DATA_USAGE_SETTINGS),
-            Intent(Settings.ACTION_SETTINGS),
+        SettingTarget.DATA_SAVER -> intentsOf(
+            ACTION_DATA_SAVER,
+            Settings.ACTION_DATA_USAGE_SETTINGS,
+            Settings.ACTION_SETTINGS,
         )
 
-        SettingTarget.NETWORK_OPERATOR -> listOf(
-            Intent(Settings.ACTION_NETWORK_OPERATOR_SETTINGS),
-            Intent(Settings.ACTION_WIRELESS_SETTINGS),
-            Intent(Settings.ACTION_SETTINGS),
+        SettingTarget.NETWORK_OPERATOR -> intentsOf(
+            Settings.ACTION_NETWORK_OPERATOR_SETTINGS,
+            Settings.ACTION_WIRELESS_SETTINGS,
+            Settings.ACTION_SETTINGS,
         )
 
         SettingTarget.PHONE_PERMISSION, SettingTarget.NONE -> emptyList()
+    }
+
+    private fun intentsOf(vararg actions: String): List<Intent> = actions.map { action ->
+        Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 
     fun open(context: Context, target: SettingTarget): Boolean {

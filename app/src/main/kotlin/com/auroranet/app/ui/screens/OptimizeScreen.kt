@@ -194,7 +194,7 @@ fun OptimizeScreen(
                     }
                 }
             }
-            if (optimize.privateDnsTouched && optimize.rollbackPrivateDns != null) {
+            if (optimize.canRollback) {
                 item {
                     GlassCard(modifier = Modifier.fillMaxWidth()) {
                         SectionHeader(title = stringResource(R.string.optimize_undo))
@@ -205,13 +205,12 @@ fun OptimizeScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.height(6.dp))
-                        KeyValueRow(
-                            label = stringResource(R.string.optimize_previous_private_dns),
-                            value = privateDnsModeLabel(
-                                optimize.rollbackPrivateDns.mode,
-                                optimize.rollbackPrivateDns.specifier,
-                            ),
-                        )
+                        optimize.rollback.previous?.let { previous ->
+                            KeyValueRow(
+                                label = stringResource(R.string.optimize_previous_private_dns),
+                                value = privateDnsModeLabel(previous.mode, previous.specifier),
+                            )
+                        }
                         Spacer(Modifier.height(8.dp))
                         OutlinedButton(onClick = onUndo, modifier = Modifier.fillMaxWidth()) {
                             Text(stringResource(R.string.optimize_open_settings))

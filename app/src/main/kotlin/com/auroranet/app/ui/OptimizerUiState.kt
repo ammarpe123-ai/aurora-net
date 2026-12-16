@@ -7,7 +7,7 @@ import com.auroranet.app.core.optimizer.MetricComparison
 import com.auroranet.app.core.optimizer.OptimizerContext
 import com.auroranet.app.core.optimizer.OptimizerPlan
 import com.auroranet.app.core.optimizer.OutcomeVerdict
-import com.auroranet.app.core.optimizer.PrivateDnsState
+import com.auroranet.app.core.optimizer.RollbackPlan
 import com.auroranet.app.core.optimizer.SettingTarget
 
 enum class OptimizePhase { IDLE, ASSESSING, READY, VERIFYING, VERIFIED, FAILED }
@@ -60,7 +60,7 @@ data class OptimizeUiState(
     val records: List<ActionRecord> = emptyList(),
     val pending: PendingSetting? = null,
     val verification: OptimizerVerification? = null,
-    val rollbackPrivateDns: PrivateDnsState? = null,
+    val rollback: RollbackPlan = RollbackPlan(),
     val message: UiMessage? = null,
 ) {
     fun recordFor(id: ActionId): ActionRecord? = records.lastOrNull { it.id == id }
@@ -68,10 +68,9 @@ data class OptimizeUiState(
     val running: Boolean
         get() = phase == OptimizePhase.ASSESSING || phase == OptimizePhase.VERIFYING
 
-    /** True once a Private DNS change was opened or confirmed, i.e. when an undo is meaningful. */
-    val privateDnsTouched: Boolean
-        get() = records.any {
-            it.id == ActionId.SET_PRIVATE_DNS &&
-                (it.status == ActionStatus.DETECTED || it.status == ActionStatus.SETTINGS_OPENED)
-        }
+    /**
+     * True only when Android confirmed a Private DNS change and the value from before that change was
+     * actually readable, so the undo button always has a real target.
+     */
+    val canRollback: Boolean get() = rollback.canRestore
 }

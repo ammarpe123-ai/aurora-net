@@ -28,6 +28,7 @@ import com.auroranet.app.core.optimizer.DataSaverState
 import com.auroranet.app.core.optimizer.OptimizerEngine
 import com.auroranet.app.core.optimizer.OutcomeEvaluator
 import com.auroranet.app.core.optimizer.RecommendedAction
+import com.auroranet.app.core.optimizer.RollbackCapture
 import com.auroranet.app.core.optimizer.SettingOutcome
 import com.auroranet.app.core.optimizer.SettingTarget
 import com.auroranet.app.core.optimizer.SettingVerifier
@@ -375,14 +376,14 @@ class AuroraViewModel(private val locator: ServiceLocator) : ViewModel() {
                     endpoint = endpoint,
                 ) { step -> updateStep(step) }
                 val plan = OptimizerEngine.plan(context)
-                _state.update {
-                    it.copy(
-                        optimize = it.optimize.copy(
+                _state.update { state ->
+                    state.copy(
+                        optimize = state.optimize.copy(
                             phase = OptimizePhase.READY,
                             step = null,
                             context = context,
                             plan = plan,
-                            rollbackPrivateDns = context.privateDns,
+                            rollback = RollbackCapture.next(state.optimize.rollback, context.privateDns),
                         ),
                     )
                 }
@@ -450,7 +451,14 @@ class AuroraViewModel(private val locator: ServiceLocator) : ViewModel() {
         when (outcome) {
             SettingOutcome.DETECTED -> {
                 recordAction(pending.actionId, ActionStatus.DETECTED, pending.expectedHostname)
-                _state.update { it.copy(optimize = it.optimize.copy(pending = null)) }
+                _state.update {
+                    val rollback = when (pending.actionId) {
+                        ActionId.SET_PRIVATE_DNS -> RollbackCapture.onApplied(it.optimize.rollback)
+                        ActionId.RESTORE_PRIVATE_DNS -> RollbackCapture.onRestored(it.optimize.rollback)
+                        else -> it.optimize.rollback
+                    }
+                    it.copy(optimize = it.optimize.copy(pending = null, rollback = rollback))
+                }
                 verifyOptimizer()
             }
             SettingOutcome.CONFIRM_BY_MEASUREMENT -> {
@@ -518,7 +526,9 @@ class AuroraViewModel(private val locator: ServiceLocator) : ViewModel() {
 
     /** Reopens Private DNS with the value that was configured before the optimizer touched anything. */
     fun beginPrivateDnsRollback(opened: Boolean) {
-        val rollback = _state.value.optimize.rollbackPrivateDns ?: return
+        val plan = _state.value.optimize.rollback
+        if (!plan.canRestore) return
+        val rollback = plan.previous ?: return
         if (!opened) {
             recordAction(ActionId.RESTORE_PRIVATE_DNS, ActionStatus.FAILED, rollback.hostname)
             _state.update { it.copy(optimize = it.optimize.copy(message = UiMessage.SETTINGS_UNAVAILABLE)) }

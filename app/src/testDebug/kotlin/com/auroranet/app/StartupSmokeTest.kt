@@ -18,6 +18,7 @@ import com.auroranet.app.core.optimizer.OptimizerEngine
 import com.auroranet.app.core.optimizer.PrivateDnsMode
 import com.auroranet.app.core.optimizer.PrivateDnsState
 import com.auroranet.app.core.optimizer.ResolverProbe
+import com.auroranet.app.core.optimizer.RollbackPlan
 import com.auroranet.app.ui.AuroraUiState
 import com.auroranet.app.ui.OptimizePhase
 import com.auroranet.app.ui.OptimizeUiState
@@ -111,7 +112,7 @@ class StartupSmokeTest {
                             phase = OptimizePhase.READY,
                             context = context,
                             plan = plan,
-                            rollbackPrivateDns = context.privateDns,
+                            rollback = RollbackPlan(previous = context.privateDns, applied = true),
                         ),
                     ),
                     onOptimize = {},

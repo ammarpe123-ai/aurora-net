@@ -4,7 +4,7 @@
 
 ### JVM unit tests — `./gradlew testDebugUnitTest`
 
-140 tests in the debug variant, no device required. They cover the parts where a wrong number or a
+156 tests in the debug variant, no device required. They cover the parts where a wrong number or a
 wrong claim would mislead the user.
 
 | File | Covers |
@@ -13,6 +13,7 @@ wrong claim would mislead the user.
 | `core/optimizer/PrivateDnsPlannerTest.kt` | best-validated selection, "no probe data ≠ everything blocked", the 25 % + 20 ms gain rule at its boundaries, failure-over-latency priority, switch/keep/turn-off decisions |
 | `core/optimizer/OutcomeEvaluatorTest.kt` | improved/worse/no-change/unknown, noise floors for ms and failure rate, missing data, mixed verdicts, inconclusive verdicts |
 | `core/optimizer/SettingVerifierTest.kt` | read-back of Private DNS (matching, unchanged, unreadable), automatic-mode confirmation, Data Saver state, granted/denied permission, measurement-only confirmation for radio refresh, targets with no readable value |
+| `core/optimizer/RollbackCaptureTest.kt` | undo target is captured before the change and survives re-runs, a reverted setting clears the pending undo, an unreadable value is never offered as a restore target, a confirmed restore spends the plan, hostname changes are captured with their hostname |
 | `core/optimizer/ResolverCatalogTest.kt` | catalog integrity (unique, scheme-free, lowercase hostnames), provider lookup normalisation, custom hostnames, probe-target de-duplication |
 | `core/optimizer/DnsWireQueryTest.kt` | DNS header/question encoding, trailing-dot normalisation, RFC 7858 length prefix, response validation (id, response bit, rcode, answer count, truncation) |
 | `core/metrics/StatisticsTest.kt` | median, percentile, jitter, failure rate, bit rate, latency/DNS summaries |
@@ -21,6 +22,8 @@ wrong claim would mislead the user.
 | `core/validation/EndpointValidatorTest.kt` | HTTPS-only, host/IP validation, normalisation, limits |
 | `data/HistoryCodecTest.kt` | JSON round trip, corrupt payloads, probe presets, DNS target parsing |
 | `ui/FormattingTest.kt` | number/unit formatting and null handling |
+| `testDebug/.../SettingIntentsTest.kt` | Robolectric: every settings target offers a screen whose fallback chain ends on app Settings, the permission target produces no intent, every candidate carries `FLAG_ACTIVITY_NEW_TASK` (a non-Activity context would otherwise fail and be misreported), documented public actions are first, Data Saver prefers the AOSP action, a target with no screen reports failure |
+| `testDebug/.../OptimizeStringsTest.kt` | Robolectric: every `ActionReason`, `LimitNote`, `ActionStatus`, `Capability`, `AssessStep`, `MetricKind`, `OutcomeVerdict`, `PrivateDnsMode` and resolver provider renders through the real resource pipeline — a missing format argument would otherwise crash only on the network condition that reaches that branch |
 | `testDebug/.../StartupSmokeTest.kt` | Robolectric: the service locator builds; the Optimize screen composes before the first run; it renders a real plan (action card, measured values, VPN limit); the Network screen composes |
 
 Run a single class:

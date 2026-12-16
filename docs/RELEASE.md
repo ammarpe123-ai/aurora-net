@@ -57,7 +57,7 @@ secrets, which the project rules forbid.
 
 ## Release checklist
 
-- [ ] `./gradlew testDebugUnitTest` green (140 JVM tests)
+- [ ] `./gradlew testDebugUnitTest` green (156 JVM tests)
 - [ ] `./gradlew assembleDebug` green and APK installs on a physical device
 - [ ] Manual QA matrix in [TESTING.md](TESTING.md) executed on a SIM-equipped phone, including the
       optimizer rows (validated DNS suggestion, setting read-back, rollback, port-853-blocked network,
