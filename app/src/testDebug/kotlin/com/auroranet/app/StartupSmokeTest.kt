@@ -19,6 +19,9 @@ import org.robolectric.annotation.Config
 /**
  * JVM smoke test: the Application wires its service locator and the dashboard composes with real
  * resources. Catches dependency, resource and composition mistakes without a device.
+ *
+ * Lives in the debug unit-test source set: the Compose test host activity comes from
+ * debugImplementation("ui-test-manifest"), which is not merged into release builds.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w411dp-h891dp")
