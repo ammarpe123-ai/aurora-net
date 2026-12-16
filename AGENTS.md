@@ -41,7 +41,7 @@ export ANDROID_HOME=/opt/android-sdk                  # platform 35, build-tools
 core/model, core/metrics, core/rules, core/validation, core/optimizer   pure Kotlin, JVM-tested
 data/connectivity, data/telephony, data/diagnostics, data/optimizer, data/local   Android adapters
 ui/theme, ui/components, ui/screens, ui/navigation, ui/AuroraViewModel.kt, ui/OptimizerUiState.kt, ui/UiText.kt
-res/values/strings.xml + res/values-fa/strings.xml      keep both in sync (389 keys, app_name untranslated)
+res/values/strings.xml + res/values-fa/strings.xml      keep both in sync (391 keys, app_name untranslated)
 ```
 
 ## The optimizer in one paragraph

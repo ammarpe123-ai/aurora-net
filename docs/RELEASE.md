@@ -64,7 +64,7 @@ secrets, which the project rules forbid.
       VPN active)
 - [ ] Manifest still has no `service`/`VpnService` entry (`aapt2 dump xmltree` on the APK)
 - [ ] Permissions unchanged: `INTERNET`, `ACCESS_NETWORK_STATE`, `READ_PHONE_STATE`
-- [ ] Strings updated in both `values/` and `values-fa/` (389 English keys, `app_name` untranslated)
+- [ ] Strings updated in both `values/` and `values-fa/` (391 English keys, `app_name` untranslated)
 - [ ] The app still writes no system setting: `grep -rn "Settings.Global.put" app/src/main` prints nothing
 - [ ] Version code bumped
 - [ ] README limitations still accurate
