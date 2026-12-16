@@ -39,6 +39,7 @@ class SettingsRepository(context: Context) {
             prefs[Keys.SPEED_CONSENT] = next.speedConsent
             prefs[Keys.THEME_MODE] = next.themeMode.name
             prefs[Keys.KEEP_HISTORY] = next.keepHistory
+            prefs[Keys.ONBOARDING_SEEN] = next.onboardingSeen
         }
     }
 
@@ -57,6 +58,7 @@ class SettingsRepository(context: Context) {
             themeMode = runCatching { ThemeMode.valueOf(prefs[Keys.THEME_MODE] ?: "") }
                 .getOrDefault(ThemeMode.SYSTEM),
             keepHistory = prefs[Keys.KEEP_HISTORY] ?: defaults.keepHistory,
+            onboardingSeen = prefs[Keys.ONBOARDING_SEEN] ?: defaults.onboardingSeen,
         ).sanitized()
     }
 
@@ -72,6 +74,7 @@ class SettingsRepository(context: Context) {
         val SPEED_CONSENT = booleanPreferencesKey("speed_consent")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val KEEP_HISTORY = booleanPreferencesKey("keep_history")
+        val ONBOARDING_SEEN = booleanPreferencesKey("onboarding_seen")
     }
 }
 

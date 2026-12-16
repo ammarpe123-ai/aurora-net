@@ -11,6 +11,17 @@ import com.auroranet.app.core.model.SimState
 import com.auroranet.app.core.model.StopReason
 import com.auroranet.app.core.model.TransferDirection
 import com.auroranet.app.core.model.Transport
+import com.auroranet.app.core.optimizer.ActionId
+import com.auroranet.app.core.optimizer.ActionReason
+import com.auroranet.app.core.optimizer.AssessStep
+import com.auroranet.app.core.optimizer.Capability
+import com.auroranet.app.core.optimizer.LimitNote
+import com.auroranet.app.core.optimizer.MetricKind
+import com.auroranet.app.core.optimizer.OutcomeVerdict
+import com.auroranet.app.core.optimizer.PrivateDnsMode
+import com.auroranet.app.core.optimizer.RecommendedAction
+import com.auroranet.app.core.optimizer.ResolverCatalog
+import com.auroranet.app.core.optimizer.SettingTarget
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -207,6 +218,7 @@ fun messageText(message: UiMessage): String = stringResource(
         UiMessage.HISTORY_CLEARED -> R.string.msg_history_cleared
         UiMessage.ERROR_GENERIC -> R.string.msg_error_generic
         UiMessage.SPEED_ABORTED -> R.string.msg_speed_aborted
+        UiMessage.SETTINGS_UNAVAILABLE -> R.string.msg_settings_unavailable
     },
 )
 
@@ -221,3 +233,188 @@ fun probePresetLabel(presetId: String, fallback: String): String = when (presetI
 @Composable
 fun probeEndpointLabel(host: String, presetId: String?): String =
     if (presetId != null) probePresetLabel(presetId, host) else host
+
+// ---------- Optimizer ----------
+
+@Composable
+fun capabilityLabel(capability: Capability): String = stringResource(
+    when (capability) {
+        Capability.AUTOMATIC -> R.string.cap_automatic
+        Capability.USER_CONFIRMED -> R.string.cap_user_confirmed
+        Capability.DIAGNOSTIC_ONLY -> R.string.cap_diagnostic
+        Capability.UNAVAILABLE -> R.string.cap_unavailable
+    },
+)
+
+@Composable
+fun actionTitle(action: RecommendedAction): String = stringResource(
+    when (action.id) {
+        ActionId.VALIDATE_RESOLVERS -> R.string.action_validate_resolvers_title
+        ActionId.SET_PRIVATE_DNS -> R.string.action_private_dns_title
+        ActionId.RESTORE_PRIVATE_DNS -> R.string.action_private_dns_auto_title
+        ActionId.REFRESH_RADIO -> R.string.action_refresh_radio_title
+        ActionId.RESTRICT_BACKGROUND_DATA -> R.string.action_data_saver_title
+        ActionId.CHECK_NETWORK_MODE -> R.string.action_network_mode_title
+        ActionId.GRANT_SIGNAL_PERMISSION -> R.string.action_permission_title
+        ActionId.NO_CHANGE_NEEDED -> R.string.action_no_change_title
+    },
+)
+
+@Composable
+fun actionBody(action: RecommendedAction): String {
+    val host = action.resolverHost.orEmpty()
+    val provider = resolverProviderLabel(action.resolverProviderId)
+    return when (action.reason) {
+        ActionReason.CURRENT_RESOLVER_BROKEN -> stringResource(
+            R.string.action_body_resolver_broken,
+            host,
+            provider,
+            formatDecimal(action.measuredValue, 0),
+        )
+        ActionReason.DNS_SLOW -> stringResource(
+            R.string.action_body_dns_slow,
+            formatDecimal(action.measuredValue, 0),
+            formatDecimal(action.threshold, 0),
+            provider,
+            host,
+        )
+        ActionReason.DNS_FAILURES -> stringResource(
+            R.string.action_body_dns_failures,
+            formatDecimal(action.measuredValue, 0),
+            provider,
+            host,
+        )
+        ActionReason.FASTER_RESOLVER_AVAILABLE -> stringResource(
+            R.string.action_body_faster_resolver,
+            formatDecimal(action.measuredValue, 0),
+            formatDecimal(action.threshold, 0),
+            provider,
+            host,
+        )
+        ActionReason.NO_RESOLVER_VALIDATED -> stringResource(R.string.action_body_no_resolver)
+        ActionReason.RESOLVER_VALIDATED -> stringResource(
+            R.string.action_body_resolvers_validated,
+            provider,
+            formatDecimal(action.measuredValue, 0),
+            host,
+        )
+        ActionReason.ALREADY_BEST_RESOLVER -> stringResource(
+            R.string.action_body_already_best,
+            formatDecimal(action.measuredValue, 0),
+        )
+        ActionReason.NETWORK_NOT_VALIDATED -> stringResource(R.string.action_body_not_validated)
+        ActionReason.HIGH_PROBE_FAILURE -> stringResource(
+            R.string.action_body_probe_failures,
+            formatDecimal(action.measuredValue, 0),
+        )
+        ActionReason.OFFLINE -> stringResource(R.string.action_body_offline)
+        ActionReason.AIRPLANE_MODE_ON -> stringResource(R.string.action_body_airplane_on)
+        ActionReason.METERED_CONTENTION -> stringResource(
+            R.string.action_body_data_saver,
+            formatDecimal(action.measuredValue, 0),
+        )
+        ActionReason.WEAK_SIGNAL_MODE_CHECK -> stringResource(
+            R.string.action_body_network_mode,
+            formatDecimal(action.measuredValue, 0),
+        )
+        ActionReason.SIGNAL_PERMISSION_MISSING -> stringResource(R.string.action_body_permission)
+        ActionReason.NOTHING_TO_CHANGE -> stringResource(
+            R.string.action_body_nothing,
+            formatDecimal(action.measuredValue, 0),
+        )
+    }
+}
+
+/** Step-by-step instructions for a change the user must make. Null when the app handles it itself. */
+@Composable
+fun actionSteps(action: RecommendedAction): String? = when (action.target) {
+    SettingTarget.PRIVATE_DNS -> if (action.resolverHost != null) {
+        stringResource(R.string.steps_private_dns_host, action.resolverHost)
+    } else {
+        stringResource(R.string.steps_private_dns_auto)
+    }
+    SettingTarget.AIRPLANE_MODE -> stringResource(R.string.steps_airplane)
+    SettingTarget.DATA_SAVER -> stringResource(R.string.steps_data_saver)
+    SettingTarget.NETWORK_OPERATOR -> stringResource(R.string.steps_network_mode)
+    SettingTarget.PHONE_PERMISSION, SettingTarget.NONE -> null
+}
+
+@Composable
+fun actionStatusLabel(status: ActionStatus): String = stringResource(
+    when (status) {
+        ActionStatus.SUGGESTED -> R.string.status_suggested
+        ActionStatus.SETTINGS_OPENED -> R.string.status_settings_opened
+        ActionStatus.DETECTED -> R.string.status_detected
+        ActionStatus.NOT_DETECTED -> R.string.status_not_detected
+        ActionStatus.CONFIRM_BY_MEASUREMENT -> R.string.status_confirm_by_measurement
+        ActionStatus.FAILED -> R.string.status_failed
+    },
+)
+
+@Composable
+fun limitNoteText(note: LimitNote): String = stringResource(
+    when (note) {
+        LimitNote.NO_SYSTEM_NETWORK_WRITES -> R.string.limit_no_system_network_writes
+        LimitNote.VPN_OWNS_ROUTING -> R.string.limit_vpn_owns_routing
+        LimitNote.NO_RADIO_TUNING -> R.string.limit_no_radio_tuning
+        LimitNote.NO_OTHER_APP_ROUTING -> R.string.limit_no_other_app_routing
+        LimitNote.NO_GUARANTEE -> R.string.limit_no_guarantee
+        LimitNote.NO_BUNDLED_SPEED_SERVER -> R.string.limit_no_bundled_speed_server
+        LimitNote.PORT_853_BLOCKED -> R.string.limit_port_853_blocked
+        LimitNote.PRIVATE_DNS_UNSUPPORTED -> R.string.limit_private_dns_unsupported
+    },
+)
+
+@Composable
+fun assessStepLabel(step: AssessStep): String = stringResource(
+    when (step) {
+        AssessStep.READING_SETTINGS -> R.string.step_reading_settings
+        AssessStep.DNS_BASELINE -> R.string.step_dns_baseline
+        AssessStep.LATENCY_BASELINE -> R.string.step_latency_baseline
+        AssessStep.RESOLVER_PROBES -> R.string.step_resolver_probes
+        AssessStep.VERIFYING -> R.string.step_verifying
+        AssessStep.DONE -> R.string.step_done
+    },
+)
+
+@Composable
+fun verdictLabel(verdict: OutcomeVerdict): String = stringResource(
+    when (verdict) {
+        OutcomeVerdict.IMPROVED -> R.string.verdict_improved
+        OutcomeVerdict.NO_CHANGE -> R.string.verdict_no_change
+        OutcomeVerdict.WORSE -> R.string.verdict_worse
+        OutcomeVerdict.MIXED -> R.string.verdict_mixed
+        OutcomeVerdict.INCONCLUSIVE -> R.string.verdict_inconclusive
+    },
+)
+
+@Composable
+fun metricKindLabel(kind: MetricKind): String = stringResource(
+    when (kind) {
+        MetricKind.DNS_MEDIAN_MS -> R.string.metric_dns_median
+        MetricKind.LATENCY_MEDIAN_MS -> R.string.metric_latency_median
+        MetricKind.PROBE_FAILURE_RATE -> R.string.metric_probe_failures
+    },
+)
+
+@Composable
+fun resolverProviderLabel(providerId: String?): String = when (providerId) {
+    "cloudflare" -> stringResource(R.string.provider_cloudflare)
+    "google" -> stringResource(R.string.provider_google)
+    "quad9" -> stringResource(R.string.provider_quad9)
+    null -> "—"
+    else -> stringResource(R.string.provider_custom)
+}
+
+@Composable
+fun resolverHostLabel(host: String?): String = host ?: "—"
+
+@Composable
+fun privateDnsModeLabel(mode: PrivateDnsMode, specifier: String?): String = when (mode) {
+    PrivateDnsMode.OFF -> stringResource(R.string.private_dns_off)
+    PrivateDnsMode.OPPORTUNISTIC -> stringResource(R.string.private_dns_automatic)
+    PrivateDnsMode.HOSTNAME -> specifier ?: stringResource(R.string.private_dns_hostname)
+    PrivateDnsMode.UNKNOWN -> stringResource(R.string.value_unavailable)
+}
+
+fun isCatalogProvider(host: String?): Boolean = ResolverCatalog.byHost(host) != null

@@ -1,24 +1,104 @@
-# Android limitations and how Aurora Net handles them
+# Android limitations, and what Aurora Net actually does about them
 
-This file documents what Android does **not** allow a normal, rootless app to do, and what the app
-shows instead. Every claim here is enforced by code you can read in `app/src/main/kotlin`.
+Every claim in this file is enforced by code under `app/src/main/kotlin`. Where an API constant is
+mentioned, it exists in the public SDK for platform 35 unless the text says otherwise — that
+distinction matters, because "there is an intent for that" is the most common wrong assumption in
+optimizer apps.
 
-## 1. There is exactly one VPN slot
+## 0. The one-sentence version
 
-Android permits one active VPN at a time. Apps that provide a VPN must declare a `VpnService` and ask
-for user consent through `VpnService.prepare()`. Aurora Net declares **no service at all**, so it
-cannot and does not compete for that slot.
+A non-root app on Android 12 **cannot change system network settings**. `Settings.Global` writes need
+`WRITE_SECURE_SETTINGS`, held only by system apps, and radio/band control is not exposed at all. So an
+optimizer can only (a) measure, (b) validate what would work, (c) open the exact settings screen,
+(d) verify the change by reading it back, and (e) measure before and after. Aurora Net does exactly
+that, and says so in the UI.
 
-Consequences:
+## 1. Capability matrix
 
-- If another VPN is connected, Aurora Net's probes travel through that tunnel (the system default
-  route). Results therefore describe the *user's real experience*, not the raw cellular path.
-- Aurora Net cannot see which server the VPN uses, cannot bypass it, and cannot report the underlying
-  cellular latency separately.
-- The Dashboard and each test report show a **VPN** badge and, where the platform exposes it
-  (`NetworkCapabilities.getUnderlyingNetworks()`, API 29+), the underlying transports.
+### (A) Applied automatically by the app
 
-## 2. Signal strength is partial and permission-gated
+| Capability | API used | What it changes |
+| --- | --- | --- |
+| Read Private DNS mode + hostname | `Settings.Global.getString("private_dns_mode" / "private_dns_specifier")` | nothing (read only) |
+| Read airplane mode | `Settings.Global.getInt(Settings.Global.AIRPLANE_MODE_ON)` | nothing (read only) |
+| Read Data Saver state | `ConnectivityManager.getRestrictBackgroundStatus()` (API 24+) | nothing (read only) |
+| Baseline DNS latency | `DnsResolver` (API 29+) with `FLAG_NO_CACHE_LOOKUP`, else `InetAddress` | nothing |
+| Baseline round-trip latency | TCP connect / HTTPS HEAD via `LatencyProbe` | nothing |
+| DoT reachability of each resolver | `SSLSocket` to `host:853`, SNI, certificate + hostname check, one `A` query | nothing |
+| Capture previous Private DNS value | the read above, stored in `OptimizeUiState` | nothing |
+| Read the setting back after the user acts | the reads above, on `ON_RESUME` | nothing |
+| Before/after comparison | `OutcomeEvaluator` over two identical measurement passes | nothing |
+
+The `private_dns_*` keys are AOSP settings names, not public SDK constants. They are read defensively:
+any `SecurityException` or vendor-specific value degrades to `PrivateDnsMode.UNKNOWN`, and the UI then
+says the current value is unavailable instead of guessing.
+
+### (B) Changes only the user can make — the app opens the screen and verifies the result
+
+| Change | How the app opens it | Verification |
+| --- | --- | --- |
+| Private DNS hostname (system-wide DNS over TLS) | `Settings.ACTION_WIRELESS_SETTINGS` → Network & internet (there is **no** public intent for the Private DNS screen itself, and none in AOSP's Settings manifest) | re-reads `private_dns_mode` / `private_dns_specifier`; a change is only reported when Android reports the new hostname |
+| Airplane-mode re-registration | `Settings.ACTION_AIRPLANE_MODE_SETTINGS` | cannot be read back meaningfully (the final state is "off"), so it is labelled *confirmed by measurement only* and the user re-measures |
+| Data Saver | `android.settings.DATA_SAVER_SETTINGS` (present in AOSP's Settings manifest, absent from the public SDK, tried by string) → fallback `Settings.ACTION_DATA_USAGE_SETTINGS` → fallback `Settings.ACTION_SETTINGS` | re-reads `getRestrictBackgroundStatus()` |
+| Preferred network mode / operator | `Settings.ACTION_NETWORK_OPERATOR_SETTINGS` | none; Android exposes no API to read the preferred network type, so the card says so |
+| Phone-state permission | runtime permission dialog | `checkSelfPermission` |
+
+Every launch catches `ActivityNotFoundException` and falls through to the next candidate. If all of them
+fail on a vendor build, the action is marked "could not open settings" instead of pretending.
+
+### (C) Diagnostics only
+
+Latency, jitter, probe failure rate, DNS latency, throughput (against a URL you provide), signal
+metrics, VPN presence and underlying transports, link bandwidth estimates, and the question of whether
+traffic is going through a VPN.
+
+### (D) Impossible or restricted
+
+- Writing DNS, Private DNS, airplane mode, Data Saver or APN from the app.
+- Forcing bands, EARFCN/PCI, 5G/LTE mode, or radio power.
+- Per-app routing/priority, QoS, traffic shaping, TCP stack or MTU tuning.
+- ICMP echo based "packet loss".
+- Bypassing a third-party VPN for other apps, or knowing its route with certainty.
+- Guaranteeing a speed increase.
+
+## 2. DNS over TLS (port 853) is the hinge of the whole feature
+
+`Private DNS` only works if the network lets the device reach the provider on TCP 853 with a valid
+certificate. Carriers, hotels and corporate networks block it often. Pointing Private DNS at a blocked
+hostname breaks name resolution for every app — a real outage, not a slow page.
+
+So `ResolverProbeClient` does a full check before any suggestion:
+
+1. TCP connect to `host:853` (2.5 s timeout).
+2. TLS handshake with SNI, default trust manager, and explicit hostname verification via
+   `HttpsURLConnection.getDefaultHostnameVerifier()`.
+3. One length-prefixed DNS `A` query for `example.com` (RFC 7858 framing).
+4. The response must match the query id, be a response, have `rcode == 0` and at least one answer.
+
+Only a resolver that passes all four is eligible. If nothing passes, the plan contains
+`LimitNote.PORT_853_BLOCKED` and **no** Private DNS suggestion. The currently configured hostname is
+probed too, so a broken setting is detected rather than assumed to work.
+
+## 3. There is exactly one VPN slot
+
+Android permits one active VPN at a time. Aurora Net declares **no service at all**, so it cannot and
+does not compete for that slot.
+
+- Detection: `NetworkCapabilities.TRANSPORT_VPN` on the active network, plus a best-effort scan of
+  `ConnectivityManager.getAllNetworks()` for a VPN transport when the VPN is not the default network.
+- Reporting: the Optimize screen, the Network screen and every report carry a VPN badge, and the
+  optimizer adds `LimitNote.VPN_OWNS_ROUTING`.
+- No interference: the app never calls `setUnderlyingNetworks`, never requests a VPN network, never
+  binds sockets away from the default route, and never disables or advises disabling a VPN.
+- Honest consequence: while a VPN is active, DNS and latency measurements describe the tunnel path, and
+  Private DNS may be overridden by the VPN's own resolver. The UI says this instead of implying the
+  measured gain applies to the raw cellular link.
+
+A direct-vs-tunnel comparison is deliberately **not** implemented: it would require binding probes to
+the underlying cellular network, which is a form of routing around the user's VPN. That is out of scope
+by product rule, not by technical impossibility.
+
+## 4. Signal strength is partial and permission-gated
 
 | Value | API | Requirement |
 | --- | --- | --- |
@@ -26,82 +106,66 @@ Consequences:
 | Per-cell `CellSignalStrength` list | 29+ | `READ_PHONE_STATE` |
 | RSRP/RSRQ/SINR (LTE) | 29+ via `CellSignalStrengthLte` | `READ_PHONE_STATE` |
 | SS-RSRP/SS-RSRQ/SS-SINR (5G NR) | 29+ via `CellSignalStrengthNr` | `READ_PHONE_STATE` |
-| Legacy `SignalStrength.getDbm()` | 28 only in practice | `READ_PHONE_STATE` |
-| Cell identity (CID/PCI/TAC) | any | **Location permission** — never requested |
-| Neighbouring cells | any | **Location permission** — never requested |
+| Cell identity (CID/PCI/TAC), neighbours | any | **Location permission** — never requested |
 
-Behaviour:
+- API 26–27: no detailed signal API is used; the Signal screen shows availability instead of numbers.
+- Permission denied: the optimizer offers an explicit "allow signal reading" action; everything else
+  still works.
+- No SIM / airplane mode / no telephony radio: explicit states, no crash.
+- Vendor skins (MIUI, One UI, EMUI) may return `Integer.MAX_VALUE` sentinels; all values are range
+  checked and out-of-range values render as `—`.
+- `TelephonyCallback` on API 31+, `PhoneStateListener` on 26–30.
 
-- API 26–27: no detailed signal API is used; the Signal screen shows the availability state instead
-  of inventing numbers.
-- Permission denied: the Signal screen shows a rationale card and a button; every other screen keeps
-  working. The Insights screen adds an informational "signal values are restricted" card.
-- No SIM / airplane mode / no telephony radio: explicit states, no crash, no empty gauge.
-- Dual SIM: the app reads the default `TelephonyManager`. It reports the number of modems
-  (`activeModemCount`, API 30+; `phoneCount` below that) but does not enumerate per-SIM subscriptions
-  (that would need `READ_PHONE_STATE` plus subscription APIs and adds little for a personal tool).
-- Vendor skins (MIUI, One UI, EMUI…) may return `Integer.MAX_VALUE` sentinels. All values are range
-  checked (`valid()` in `SignalRepository`) and out-of-range values are shown as `—`.
-- `TelephonyCallback` is used on API 31+; `PhoneStateListener` on 26–30. Both are unregistered in
-  `onDispose`/`stop`.
+## 5. ICMP is not available
 
-## 3. DNS cannot be changed by an app
+Raw ICMP sockets need `CAP_NET_RAW`/root or a system app, and carriers often block echo requests. The
+app uses HTTPS HEAD (full TLS + HTTP round trip) or TCP connect (handshake only). A failed probe is
+reported as a failed probe; it is never converted into "packet loss", because one attempt cannot
+distinguish loss from blocking, DNS failure or refusal.
 
-- There is no public API to set system DNS. `Private DNS` is a user setting; VPN apps can supply
-  resolvers only inside their tunnel.
-- Aurora Net measures **app-level** lookups: `DnsResolver` (API 29+) with the active network, or the
-  resolver list from `LinkProperties` on 26–28.
-- A fast or slow result may be caused by Private DNS, the carrier resolver, or the VPN's resolver. The
-  UI states this and never claims to change anything.
-
-## 4. ICMP is not available
-
-Raw ICMP sockets need `CAP_NET_RAW`/root or a system app. Android also blocks ICMP to many hosts on
-cellular. Aurora Net therefore uses:
-
-- **HTTPS HEAD** (`ProbeMethod.HTTPS_HEAD`) — full TLS + HTTP round trip, closest to real app latency.
-- **TCP connect** (`ProbeMethod.TCP_CONNECT`) — handshake RTT to port 443, no HTTP layer.
-
-A failed probe is reported as a failed probe with its error text. It is **never** converted into a
-"packet loss" percentage, because a single TCP/TLS attempt cannot distinguish loss from blocking,
-DNS failure or server refusal.
-
-## 5. Throughput measurement is inherently approximate
+## 6. Throughput measurement is approximate, and the optimizer does not use it
 
 - Android exposes no radio-level throughput counter to apps.
-- Aurora Net measures one HTTP transfer against a URL you provide. The number depends on the server,
-  its distance, TCP behaviour, the VPN, and current radio conditions.
-- The app bundles **no** speed-test server: pointing it at a public benchmark service without
-  permission would be abusive and would misrepresent a third party's capacity as your link speed.
-- Caps are enforced twice (bytes and wall-clock) and shown in the UI. The result card repeats that one
-  transfer is a sample, not a certified measurement.
+- The speed test measures one HTTP transfer against a URL you provide; the number depends on the
+  server, its distance, TCP behaviour, the VPN and current radio conditions.
+- No speed-test server is bundled, so the optimizer deliberately does not measure throughput: a
+  "speed" claim it cannot stand behind is worse than no claim. The Speed test screen stays available
+  with your own URL, with byte and time caps enforced twice.
 
-## 6. `ConnectivityManager` details that are easy to misread
+## 7. `ConnectivityManager` details that are easy to misread
 
 - `NET_CAPABILITY_VALIDATED` means Android's captive-portal check succeeded; a network can be up and
-  still not validated (hotel Wi-Fi, carrier outage). The app maps that to **Limited**, not "online".
-- `NET_CAPABILITY_NOT_METERED` reflects the OS/network's own declaration; tethering and some carriers
-  misreport it. It is shown as reported, never guessed.
-- Link bandwidth (`LinkProperties.getLinkDownstreamBandwidthKbps`) is an estimate provided by the
-  modem/network, not a measurement. The UI labels it "Link estimate".
-- VPN underlying transports are best-effort and unavailable before API 29.
+  still not validated. Aurora Net maps that to **Limited**, and the optimizer treats it as a
+  connectivity problem worth a re-registration.
+- `NET_CAPABILITY_NOT_METERED` is the OS/network's own declaration; tethering and some carriers
+  misreport it. It is shown as reported.
+- Link bandwidth (`getLinkDownstreamBandwidthKbps`) is an estimate, labelled "Link estimate".
+- `getAllNetworks()` is deprecated but is the only way to notice a non-default VPN; failures are caught
+  and reported as "not available".
 
-## 7. Permissions
+## 8. Permissions
 
-- `READ_PHONE_STATE` is a runtime permission. It is requested **only** from the Signal screen or the
-  Settings card, always after an in-app rationale, and denial is a normal state.
-- Location permissions are never declared in the manifest, so cell identity cannot leak even by
-  accident.
+- `READ_PHONE_STATE` is a runtime permission, requested only from the Signal screen or the optimizer's
+  explicit action, always with in-app rationale.
+- Location permissions are never declared, so cell identity cannot leak.
 - No `QUERY_ALL_PACKAGES`, no `POST_NOTIFICATIONS`, no foreground service, no exact alarms.
+- No `WRITE_SECURE_SETTINGS`: it cannot be granted to a sideloaded app without `adb`, and asking for it
+  would be a lie about what the app can do.
 
-## 8. Background behaviour
+## 9. Background behaviour
 
-There is no background monitoring: network/signal polling lives in the ViewModel scope, so it stops
-when the UI is gone. WorkManager was deliberately not added — a periodic sampler would consume battery
-and would imply continuous monitoring the app cannot honestly provide without a foreground service.
+There is no background monitoring. Network/signal polling lives in the ViewModel scope and stops with
+the UI; the optimizer runs only when you tap it. WorkManager was deliberately not added: a periodic
+sampler would drain battery and imply continuous monitoring the app cannot honestly provide.
 
-## 9. What would require root or privileged access
+## 10. Device notes (Redmi Note 9 Pro, MIUI 12 / Android 12)
 
-For completeness, the following are **out of scope by design**: forcing LTE/5G bands, locking EARFCN/
-PCI, toggling the radio, changing APN or DNS, reading raw modem diagnostics (`QMI`/`AT`), packet
-capture, and any form of traffic shaping. None of these are attempted, simulated, or advertised.
+- MIUI moves Private DNS to **Settings → Connection & sharing → Private DNS**. The optimizer's steps
+  mention both the AOSP path and the MIUI path, because the app cannot know which skin it is running on
+  from the network APIs.
+- MIUI's "always-on VPN" can hold the VPN slot with its own tunnel; the app reports the VPN and does not
+  interfere.
+- Battery saver on MIUI restricts background data. The app does not claim to change it; Data Saver is
+  the documented, user-confirmed lever.
+- None of this has been verified on physical hardware in this repository's CI: the build is verified by
+  unit tests, Robolectric composition tests and APK inspection only.

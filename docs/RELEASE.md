@@ -35,8 +35,9 @@ export ANDROID_HOME=$HOME/Android/Sdk
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-First launch asks for nothing. `READ_PHONE_STATE` is requested only when you open the Signal screen or
-press the permission button in Settings.
+First launch asks for nothing and opens the **Optimize** tab. `READ_PHONE_STATE` is requested only when
+you open the Signal screen, press the permission button in Settings, or accept the optimizer's explicit
+"allow signal reading" action.
 
 ## Producing a signed release (optional, local only)
 
@@ -56,11 +57,14 @@ secrets, which the project rules forbid.
 
 ## Release checklist
 
-- [ ] `./gradlew testDebugUnitTest` green
+- [ ] `./gradlew testDebugUnitTest` green (156 JVM tests)
 - [ ] `./gradlew assembleDebug` green and APK installs on a physical device
-- [ ] Manual QA matrix in [TESTING.md](TESTING.md) executed on a SIM-equipped phone
+- [ ] Manual QA matrix in [TESTING.md](TESTING.md) executed on a SIM-equipped phone, including the
+      optimizer rows (validated DNS suggestion, setting read-back, rollback, port-853-blocked network,
+      VPN active)
 - [ ] Manifest still has no `service`/`VpnService` entry (`aapt2 dump xmltree` on the APK)
 - [ ] Permissions unchanged: `INTERNET`, `ACCESS_NETWORK_STATE`, `READ_PHONE_STATE`
-- [ ] Strings updated in both `values/` and `values-fa/`
+- [ ] Strings updated in both `values/` and `values-fa/` (391 English keys, `app_name` untranslated)
+- [ ] The app still writes no system setting: `grep -rn "Settings.Global.put" app/src/main` prints nothing
 - [ ] Version code bumped
 - [ ] README limitations still accurate

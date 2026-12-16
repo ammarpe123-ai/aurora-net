@@ -1,12 +1,29 @@
 package com.auroranet.app
 
 import android.app.Application
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
+import com.auroranet.app.core.model.NetworkSnapshot
 import com.auroranet.app.core.model.ThemeMode
+import com.auroranet.app.core.model.Transport
+import com.auroranet.app.core.optimizer.BaselineMeasurement
+import com.auroranet.app.core.optimizer.DataSaverState
+import com.auroranet.app.core.optimizer.OptimizerContext
+import com.auroranet.app.core.optimizer.OptimizerEngine
+import com.auroranet.app.core.optimizer.PrivateDnsMode
+import com.auroranet.app.core.optimizer.PrivateDnsState
+import com.auroranet.app.core.optimizer.ResolverProbe
+import com.auroranet.app.core.optimizer.RollbackPlan
 import com.auroranet.app.ui.AuroraUiState
+import com.auroranet.app.ui.OptimizePhase
+import com.auroranet.app.ui.OptimizeUiState
 import com.auroranet.app.ui.screens.DashboardScreen
+import com.auroranet.app.ui.screens.OptimizeScreen
 import com.auroranet.app.ui.theme.AuroraTheme
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -38,6 +55,89 @@ class StartupSmokeTest {
         assertNotNull(app.locator.signal)
         assertNotNull(app.locator.settings)
         assertNotNull(app.locator.history)
+    }
+
+    @Test
+    fun optimizeScreenComposesBeforeTheFirstRun() {
+        composeRule.setContent {
+            AuroraTheme(ThemeMode.DARK) {
+                OptimizeScreen(
+                    state = AuroraUiState(),
+                    onOptimize = {},
+                    onApplyAction = {},
+                    onVerify = {},
+                    onUndo = {},
+                    onDismissOnboarding = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        assertTrue(
+            "optimizer title should be rendered",
+            composeRule.onAllNodesWithText("Internet optimizer").fetchSemanticsNodes().isNotEmpty(),
+        )
+    }
+
+    @Test
+    fun optimizeScreenRendersPlanActionsAndVerification() {
+        val context = OptimizerContext(
+            apiLevel = 31,
+            telephonySupported = true,
+            network = NetworkSnapshot(
+                timestampMillis = 1L,
+                connected = true,
+                transport = Transport.CELLULAR,
+                vpnActive = true,
+                validated = true,
+                internetCapable = true,
+                metered = true,
+                cellularGeneration = "LTE",
+            ),
+            signal = null,
+            signalPermissionGranted = false,
+            privateDns = PrivateDnsState(PrivateDnsMode.OPPORTUNISTIC),
+            dataSaver = DataSaverState.DISABLED,
+            airplaneMode = false,
+            baseline = BaselineMeasurement(190.0, 0.0, 2, 120.0, 0.0, 3),
+            resolverProbes = listOf(
+                ResolverProbe("dns.google", "google", reachable = true, rttMillis = 40.0),
+            ),
+        )
+        val plan = OptimizerEngine.plan(context)
+        composeRule.setContent {
+            AuroraTheme(ThemeMode.DARK) {
+                OptimizeScreen(
+                    state = AuroraUiState(
+                        optimize = OptimizeUiState(
+                            phase = OptimizePhase.READY,
+                            context = context,
+                            plan = plan,
+                            rollback = RollbackPlan(previous = context.privateDns, applied = true),
+                        ),
+                    ),
+                    onOptimize = {},
+                    onApplyAction = {},
+                    onVerify = {},
+                    onUndo = {},
+                    onDismissOnboarding = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasText("Use a faster Private DNS"))
+        composeRule.onNodeWithText("Use a faster Private DNS").assertExists()
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(
+                hasText(
+                    "A VPN app is active. Traffic and DNS may go through it; " +
+                        "Aurora Net does not disable or bypass it.",
+                ),
+            )
+        composeRule.onNodeWithText(
+            "A VPN app is active. Traffic and DNS may go through it; " +
+                "Aurora Net does not disable or bypass it.",
+        ).assertExists()
     }
 
     @Test
