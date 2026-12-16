@@ -4,7 +4,7 @@
 
 ### JVM unit tests — `./gradlew testDebugUnitTest`
 
-70 tests, no device required. They cover the parts where a wrong number would mislead the user.
+72 tests, no device required. They cover the parts where a wrong number would mislead the user, plus a Robolectric startup smoke test.
 
 | File | Covers |
 | --- | --- |
@@ -14,6 +14,7 @@
 | `core/validation/EndpointValidatorTest.kt` | HTTPS-only, empty, credentials, missing host, malformed, IPv4 octet range, IPv6 literals, host normalization, length limits |
 | `data/HistoryCodecTest.kt` | JSON round trip, corrupt/blank/legacy payloads, unknown-field tolerance, probe preset resolution, DNS target parsing/dedup/cap |
 | `ui/FormattingTest.kt` | decimal/percent/Mbps/kbps/byte/timestamp formatting and null handling |
+| `StartupSmokeTest.kt` | Robolectric: the `Application` builds its service locator, and `DashboardScreen` composes with real string resources and theme |
 
 Run a single class:
 

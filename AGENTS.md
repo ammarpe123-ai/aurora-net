@@ -55,6 +55,8 @@ res/values/strings.xml + res/values-fa/strings.xml      keep both in sync (288 k
 - `DnsResolver.Callback` is an interface (no parentheses when constructing an object expression).
 - Debug builds use `applicationIdSuffix = ".debug"`, so `adb shell am start` needs
   `com.auroranet.app.debug/com.auroranet.app.MainActivity`.
+- Do not launch `MainActivity` under Robolectric: `AuroraBackground` runs an infinite animation that
+  keeps the paused looper busy forever. Compose individual screens instead (see `StartupSmokeTest`).
 
 ## Verification before committing
 

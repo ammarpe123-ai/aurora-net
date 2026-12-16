@@ -8,7 +8,7 @@ result with transparent rules. It never pretends to tune the radio, and it never
 
 - Kotlin 2.0, Jetpack Compose, Material 3, minSdk 26, target/compileSdk 35
 - English + Persian (RTL), light/dark themes
-- 70 JVM unit tests, one Compose instrumentation smoke test
+- 72 JVM tests (including a Robolectric startup/composition smoke test) plus a Compose instrumentation test
 - No analytics, no accounts, no network calls except the probes you start
 
 ## What it does
@@ -56,7 +56,7 @@ Requirements: JDK 17+ (JDK 21 tested), Android SDK with platform 35 and build-to
 
 ```bash
 export ANDROID_HOME=$HOME/Android/Sdk      # or wherever your SDK lives
-./gradlew testDebugUnitTest               # 70 JVM tests
+./gradlew testDebugUnitTest               # 72 JVM tests
 ./gradlew assembleDebug                   # app/build/outputs/apk/debug/app-debug.apk
 ./gradlew connectedDebugAndroidTest       # optional: needs a device/emulator
 ```
