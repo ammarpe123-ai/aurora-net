@@ -56,6 +56,7 @@ class SmartDnsVpnService : VpnService() {
     private val relay = TcpDnsRelay()
     private val templates = ConcurrentHashMap<TcpFlowKey, DnsPacket>()
     private val udpPermits = Semaphore(MAX_CONCURRENT_UDP)
+    private val dnsRequests = com.auroranet.app.core.smartdns.DnsRequestCoordinator()
     private val queries = AtomicLong()
     private val failures = AtomicLong()
 
@@ -254,7 +255,7 @@ class SmartDnsVpnService : VpnService() {
     private suspend fun queryUpstream(query: ByteArray): ByteArray? {
         val client = upstream ?: return null
         return try {
-            val answer = client.query(query)
+            val answer = dnsRequests.resolve(query) { request -> client.query(request) }
             if (answer == null) {
                 failures.incrementAndGet()
                 upstreamHealthy = false

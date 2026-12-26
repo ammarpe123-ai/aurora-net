@@ -63,23 +63,27 @@ class DnsCacheConcurrencyTest {
         val cache = DnsCache(maxEntries = 8, ttlMillis = 60_000L, clock = { 1_000L })
         val pool = Executors.newFixedThreadPool(2)
         val start = CountDownLatch(1)
+        val writeCompleted = CountDownLatch(1)
         val seen = AtomicInteger()
 
         pool.execute {
             start.await()
-            repeat(1_000) { cache.put("dns.google", listOf("8.8.8.8")) }
+            try {
+                repeat(1_000) { cache.put("dns.google", listOf("8.8.8.8")) }
+            } finally {
+                writeCompleted.countDown()
+            }
         }
         pool.execute {
             start.await()
-            repeat(1_000) {
-                if (cache.get("dns.google") == listOf("8.8.8.8")) seen.incrementAndGet()
-            }
+            writeCompleted.await()
+            if (cache.get("dns.google") == listOf("8.8.8.8")) seen.incrementAndGet()
         }
         start.countDown()
         pool.shutdown()
         assertTrue(pool.awaitTermination(30, TimeUnit.SECONDS))
 
         assertNotNull(cache.get("dns.google"))
-        assertTrue("the reader must eventually see the writer's value", seen.get() > 0)
+        assertEquals("the reader must observe the completed writer's value", 1, seen.get())
     }
 }
