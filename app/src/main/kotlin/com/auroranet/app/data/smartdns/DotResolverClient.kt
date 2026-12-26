@@ -1,7 +1,9 @@
 package com.auroranet.app.data.smartdns
 
+import com.auroranet.app.core.optimizer.DnsWireQuery
 import com.auroranet.app.core.smartdns.DnsMessage
 import com.auroranet.app.core.smartdns.SmartDnsTunnelPlan
+import com.auroranet.app.core.validation.HostnameMatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -12,12 +14,13 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.SocketTimeoutException
+import java.security.cert.X509Certificate
 import java.util.concurrent.atomic.AtomicInteger
-import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SNIHostName
 import javax.net.ssl.SSLHandshakeException
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
+import kotlin.random.Random
 
 class SmartDnsUpstreamException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
@@ -26,8 +29,14 @@ class SmartDnsUpstreamException(message: String, cause: Throwable? = null) : Exc
  *
  * The resolver is reached by a bootstrapped IP address so the service never needs a DNS lookup that
  * would loop through its own tunnel. The TLS session is validated with the platform trust manager,
- * SNI and the default hostname verifier; there is no trust-all path. Every raw socket is protected
- * through [protector] before connecting, so upstream traffic cannot re-enter the tunnel.
+ * SNI and a subjectAltName hostname check; there is no trust-all path.
+ *
+ * Protection order matters. [VpnService.protect] reads the socket's file descriptor, and a plain
+ * `Socket()` or `SSLSocket` has no valid descriptor until it is bound or connected. Protecting such a
+ * socket fails (or throws), which previously aborted every connection before it started. The raw
+ * socket is therefore bound first (allocating the descriptor), then protected, then connected, and TLS
+ * is layered over the protected socket. This is why the upstream can reach the provider while the
+ * tunnel is up without re-entering it.
  *
  * Queries are serialized on one session, bounded by socket timeouts, and each query gets a unique
  * internal ID that is restored to the client's ID before the response is relayed.
@@ -38,6 +47,7 @@ class DotResolverClient(
     private val protector: (Socket) -> Boolean,
     private val connectTimeoutMillis: Int = 4_000,
     private val readTimeoutMillis: Int = 5_000,
+    private val rawSocketFactory: () -> Socket = { Socket() },
 ) {
     private val mutex = Mutex()
     private val nextId = AtomicInteger(1)
@@ -52,6 +62,24 @@ class DotResolverClient(
 
     suspend fun query(message: ByteArray): ByteArray? = withContext(Dispatchers.IO) {
         mutex.withLock { queryLocked(message) }
+    }
+
+    /**
+     * Sends a real DNS query through the same upstream session the service uses and checks the answer.
+     * The service calls this after connecting, so "Connected" means name resolution actually works and
+     * not merely that a TLS handshake completed.
+     */
+    suspend fun selfTest(queryName: String = "example.com"): Boolean = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            try {
+                val id = Random.nextInt(1, 0xFFFF)
+                val query = DnsWireQuery.build(id, queryName)
+                val answer = queryLocked(query) ?: return@withLock false
+                DnsWireQuery.isSuccessResponse(answer, id)
+            } catch (e: Exception) {
+                false
+            }
+        }
     }
 
     fun close() {
@@ -98,26 +126,40 @@ class DotResolverClient(
         socket?.let { if (!it.isClosed) return it }
         var last: Exception? = null
         for (address in addresses) {
-            var raw: SSLSocket? = null
+            var raw: Socket? = null
+            var ssl: SSLSocket? = null
             try {
                 val literal = InetAddress.getByName(address)
-                raw = SSLSocketFactory.getDefault().createSocket() as SSLSocket
-                if (!protector(raw)) {
+                val plain = rawSocketFactory()
+                raw = plain
+                // Bind first so the socket has a file descriptor that protect() can act on.
+                plain.bind(InetSocketAddress(0))
+                if (!protector(plain)) {
                     throw SmartDnsUpstreamException("protect_failed")
                 }
-                raw.connect(InetSocketAddress(literal, SmartDnsTunnelPlan.DOT_PORT), connectTimeoutMillis)
-                raw.soTimeout = readTimeoutMillis
-                raw.sslParameters = raw.sslParameters.apply {
-                    serverNames = listOf(SNIHostName(host))
+                plain.connect(InetSocketAddress(literal, SmartDnsTunnelPlan.DOT_PORT), connectTimeoutMillis)
+                plain.soTimeout = readTimeoutMillis
+                val layered = (SSLSocketFactory.getDefault() as SSLSocketFactory)
+                    .createSocket(plain, host, SmartDnsTunnelPlan.DOT_PORT, true) as SSLSocket
+                ssl = layered
+                layered.soTimeout = readTimeoutMillis
+                layered.sslParameters = layered.sslParameters.apply {
+                    if (!HostnameMatcher.isIpLiteral(host)) {
+                        serverNames = listOf(SNIHostName(host))
+                    }
                 }
-                raw.startHandshake()
-                if (!HttpsURLConnection.getDefaultHostnameVerifier().verify(host, raw.session)) {
+                layered.startHandshake()
+                val certificate = runCatching {
+                    layered.session.peerCertificates.firstOrNull() as? X509Certificate
+                }.getOrNull()
+                if (!HostnameMatcher.matches(host, certificate)) {
                     throw SmartDnsUpstreamException("hostname_mismatch")
                 }
-                socket = raw
-                return raw
+                socket = layered
+                return layered
             } catch (e: Exception) {
                 last = e
+                runCatching { ssl?.close() }
                 runCatching { raw?.close() }
             }
         }

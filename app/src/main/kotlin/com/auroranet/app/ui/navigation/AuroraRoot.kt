@@ -257,6 +257,7 @@ fun AuroraRoot(viewModel: AuroraViewModel) {
                     SmartDnsScreen(
                         state = state,
                         onSelect = viewModel::selectSmartDnsResolver,
+                        onSelectAutomatic = viewModel::selectSmartDnsAutomatic,
                         onConnect = {
                             val consent = viewModel.smartDnsConsentIntent()
                             if (consent == null) viewModel.startSmartDns() else vpnConsentLauncher.launch(consent)

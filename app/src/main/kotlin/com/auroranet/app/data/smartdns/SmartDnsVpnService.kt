@@ -128,6 +128,13 @@ class SmartDnsVpnService : VpnService() {
             val client = DotResolverClient(selectedHost, addresses, protector = { socket -> protect(socket) })
             upstream = client
             client.connect()
+            // A TLS handshake alone is not a working resolver. Prove one real query resolves before
+            // reporting Connected, so the UI never shows a tunnel that cannot answer DNS.
+            if (!client.selfTest()) {
+                client.close()
+                fail(SmartDnsError.UPSTREAM_UNREACHABLE)
+                return
+            }
             connectedSince = System.currentTimeMillis()
             upstreamHealthy = true
             lastError = null

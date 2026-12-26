@@ -17,6 +17,12 @@ data class AuroraSettings(
     val onboardingSeen: Boolean = false,
     /** Last resolver the user picked for Smart DNS; re-validated against fresh probes before use. */
     val smartDnsHost: String = "",
+    /** When true, the resolver is chosen automatically from measured evidence. */
+    val smartDnsAuto: Boolean = true,
+    /** Last automatic pick, kept so hysteresis/cooldown survive a process restart. */
+    val smartDnsAutoHost: String = "",
+    /** When the automatic pick last changed; 0 means it has never been set. */
+    val smartDnsAutoSelectedAtMillis: Long = 0,
     /** Daily ceiling for the app's own probe traffic on a metered link; 0 means no ceiling. */
     val dailyProbeBudgetMb: Int = DEFAULT_DAILY_PROBE_BUDGET_MB,
 ) {

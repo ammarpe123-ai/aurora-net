@@ -547,6 +547,8 @@ fun resolverProviderLabel(providerId: String?): String = when (providerId) {
     "cloudflare" -> stringResource(R.string.provider_cloudflare)
     "google" -> stringResource(R.string.provider_google)
     "quad9" -> stringResource(R.string.provider_quad9)
+    "adguard" -> stringResource(R.string.provider_adguard)
+    "opendns" -> stringResource(R.string.provider_opendns)
     null -> "—"
     else -> stringResource(R.string.provider_custom)
 }

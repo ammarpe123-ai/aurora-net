@@ -8,10 +8,14 @@ import androidx.lifecycle.viewModelScope
 import com.auroranet.app.ServiceLocator
 import com.auroranet.app.core.diagnostics.ConnectionDropTracker
 import com.auroranet.app.core.diagnostics.NetworkDiagnosticReport
+import com.auroranet.app.core.smartdns.AdaptiveResolverSelector
+import com.auroranet.app.core.smartdns.ResolverSelectionMode
+import com.auroranet.app.core.smartdns.SelectionReason
 import com.auroranet.app.core.smartdns.SmartDnsBlocker
 import com.auroranet.app.core.smartdns.SmartDnsConnection
 import com.auroranet.app.core.smartdns.SmartDnsEligibility
 import com.auroranet.app.core.smartdns.SmartDnsError
+import com.auroranet.app.core.smartdns.SmartDnsUpstream
 import com.auroranet.app.core.model.AuroraSettings
 import com.auroranet.app.core.model.DnsReport
 import com.auroranet.app.core.model.HistoryKind
@@ -127,6 +131,7 @@ class AuroraViewModel(private val locator: ServiceLocator) : ViewModel() {
     private var lastNetworkRecordAt = 0L
     private var diagnosticsJob: Job? = null
     private var smartDnsStartJob: Job? = null
+    private var lastPersistedAuto: Pair<String, Long>? = null
     private var dropTracker = ConnectionDropTracker()
 
     init {
@@ -161,6 +166,7 @@ class AuroraViewModel(private val locator: ServiceLocator) : ViewModel() {
             locator.settings.settings.collect { settings ->
                 _state.update { it.copy(settings = settings) }
                 recomputeInsights()
+                refreshSmartDns()
             }
         }
         viewModelScope.launch {
@@ -530,26 +536,69 @@ class AuroraViewModel(private val locator: ServiceLocator) : ViewModel() {
     }
 
     fun refreshSmartDns() {
+        val now = System.currentTimeMillis()
+        var persistAuto: Pair<String, Long>? = null
         _state.update { state ->
-            val options = SmartDnsEligibility.options(state.optimize.context?.resolverProbes.orEmpty())
-            val preferred = state.smartDns.selectedHost
-                ?: state.settings.smartDnsHost.takeIf { it.isNotBlank() }
-            val selected = preferred?.takeIf { host -> options.any { it.host == host } }
-                ?: options.firstOrNull()?.host
-                ?: preferred?.takeIf { state.smartDns.active }
+            val probes = state.optimize.context?.resolverProbes.orEmpty()
+            val options = SmartDnsEligibility.options(probes)
+            val mode = if (state.settings.smartDnsAuto) {
+                ResolverSelectionMode.AUTOMATIC
+            } else {
+                ResolverSelectionMode.MANUAL
+            }
+            val manualHost = state.settings.smartDnsHost.takeIf { it.isNotBlank() }
+            val previousAuto = state.settings.smartDnsAutoHost.takeIf { it.isNotBlank() }
+            val selection = AdaptiveResolverSelector.decide(
+                probes = probes,
+                measuredAtMillis = state.optimize.probedAtMillis,
+                nowMillis = now,
+                previousAutoHost = previousAuto,
+                previousAutoSelectedAtMillis = state.settings.smartDnsAutoSelectedAtMillis,
+                mode = mode,
+                manualHost = manualHost,
+            )
+            val selected = selection.host?.takeIf { host -> options.any { it.host == host } }
+                ?: if (state.smartDns.active) state.smartDns.selectedHost else null
             val option = options.firstOrNull { it.host == selected }
             val blocker = if (state.smartDns.active) {
                 null
             } else {
                 SmartDnsEligibility.blocker(state.network, option, ownConnectionActive = false)
             }
+            if (mode == ResolverSelectionMode.AUTOMATIC && selection.host != null) {
+                val candidate = selection.host to selection.autoSelectedAtMillis
+                val changedFromStored = selection.host != previousAuto ||
+                    selection.autoSelectedAtMillis != state.settings.smartDnsAutoSelectedAtMillis
+                if (changedFromStored && lastPersistedAuto != candidate) persistAuto = candidate
+            }
             state.copy(
                 smartDns = state.smartDns.copy(
                     options = options,
                     selectedHost = selected,
+                    mode = mode,
+                    reason = selection.reason,
+                    autoHost = selection.host,
+                    autoSelectedAtMillis = selection.autoSelectedAtMillis,
                     blocker = blocker,
                 ),
             )
+        }
+        persistAuto?.let { candidate ->
+            lastPersistedAuto = candidate
+            viewModelScope.launch {
+                locator.settings.update {
+                    if (it.smartDnsAutoHost == candidate.first &&
+                        it.smartDnsAutoSelectedAtMillis == candidate.second
+                    ) {
+                        it
+                    } else {
+                        it.copy(
+                            smartDnsAutoHost = candidate.first,
+                            smartDnsAutoSelectedAtMillis = candidate.second,
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -560,15 +609,33 @@ class AuroraViewModel(private val locator: ServiceLocator) : ViewModel() {
             it.copy(
                 smartDns = it.smartDns.copy(
                     selectedHost = target.host,
+                    mode = ResolverSelectionMode.MANUAL,
+                    reason = SelectionReason.MANUAL,
                     blocker = null,
                     error = null,
                 ),
             )
         }
         viewModelScope.launch {
-            locator.settings.update { it.copy(smartDnsHost = target.host) }
+            locator.settings.update { it.copy(smartDnsAuto = false, smartDnsHost = target.host) }
         }
-        refreshSmartDns()
+    }
+
+    /** Return to automatic selection; the adaptive policy picks the best measured candidate again. */
+    fun selectSmartDnsAutomatic() {
+        if (_state.value.smartDns.active) return
+        _state.update {
+            it.copy(
+                smartDns = it.smartDns.copy(
+                    mode = ResolverSelectionMode.AUTOMATIC,
+                    blocker = null,
+                    error = null,
+                ),
+            )
+        }
+        viewModelScope.launch {
+            locator.settings.update { it.copy(smartDnsAuto = true) }
+        }
     }
 
     fun smartDnsConsentIntent(): Intent? = runCatching { locator.smartDns.consentIntent() }.getOrNull()
@@ -615,10 +682,15 @@ class AuroraViewModel(private val locator: ServiceLocator) : ViewModel() {
         }
         smartDnsStartJob?.cancel()
         smartDnsStartJob = viewModelScope.launch {
-            val addresses = runCatching { locator.smartDns.resolveAddresses(option.host) }
-                .getOrElse { emptyList() }
+            val plan = SmartDnsUpstream.planFor(option.host, option.providerId)
+            val addresses = when {
+                plan == null -> emptyList()
+                plan.bootstrapAddresses.isNotEmpty() -> plan.bootstrapAddresses
+                else -> runCatching { locator.smartDns.resolveAddresses(plan.dotHost) }
+                    .getOrElse { emptyList() }
+            }
             if (!_state.value.smartDns.starting) return@launch
-            if (addresses.isEmpty()) {
+            if (plan == null || addresses.isEmpty()) {
                 _state.update {
                     it.copy(
                         smartDns = it.smartDns.copy(
@@ -630,7 +702,7 @@ class AuroraViewModel(private val locator: ServiceLocator) : ViewModel() {
                 return@launch
             }
             try {
-                locator.smartDns.start(option.host, option.providerId, addresses)
+                locator.smartDns.start(plan.dotHost, option.providerId, addresses)
             } catch (e: Exception) {
                 _state.update {
                     it.copy(

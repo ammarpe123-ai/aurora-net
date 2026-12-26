@@ -422,6 +422,8 @@
     <string name="provider_cloudflare">Cloudflare</string>
     <string name="provider_google">Google</string>
     <string name="provider_quad9">Quad9</string>
+    <string name="provider_adguard">AdGuard DNS</string>
+    <string name="provider_opendns">OpenDNS</string>
     <string name="provider_custom">سفارشی</string>
     <string name="private_dns_off">خاموش</string>
     <string name="private_dns_automatic">خودکار</string>
@@ -729,6 +731,15 @@
     <string name="smart_dns_select_title">حل‌کننده‌های معتبر</string>
     <string name="smart_dns_select_body">فقط حل‌کننده‌هایی که در این شبکه به آزمایش DNS رمزنگاری‌شده پاسخ داده‌اند انتخاب‌شدنی‌اند. بهترین اندازه‌گیری‌شده از پیش انتخاب می‌شود.</string>
     <string name="smart_dns_measured">میانهٔ اندازه‌گیری‌شدهٔ پرس‌وجو</string>
+    <string name="smart_dns_mode">انتخاب</string>
+    <string name="smart_dns_mode_auto">خودکار</string>
+    <string name="smart_dns_mode_manual">دستی</string>
+    <string name="smart_dns_automatic">خودکار (پیشنهادی)</string>
+    <string name="smart_dns_automatic_body">سریع‌ترین حل‌کننده‌ای را انتخاب می‌کند که در این شبکه با اطمینان پاسخ داده و از جابه‌جایی بر اثر نوسان پرهیز می‌کند.</string>
+    <string name="smart_dns_auto_badge">خودکار</string>
+    <string name="smart_dns_success">موفقیت</string>
+    <string name="smart_dns_available">در دسترس</string>
+    <string name="smart_dns_unavailable">در دسترس نیست</string>
     <string name="smart_dns_baseline">مبنای جست‌وجوی سیستم</string>
     <string name="smart_dns_open_optimizer">ابتدا بهینه‌ساز را اجرا کنید</string>
     <string name="smart_dns_connected_note">هنگام اتصال، آزمایش‌های DNS خود Aurora Net هم از این حل‌کنندهٔ مجازی استفاده می‌کنند مگر اینکه اتصال قطع شود.</string>

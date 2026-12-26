@@ -1,5 +1,7 @@
 package com.auroranet.app.ui
 
+import com.auroranet.app.core.smartdns.ResolverSelectionMode
+import com.auroranet.app.core.smartdns.SelectionReason
 import com.auroranet.app.core.smartdns.SmartDnsBlocker
 import com.auroranet.app.core.smartdns.SmartDnsConnection
 import com.auroranet.app.core.smartdns.SmartDnsError
@@ -8,6 +10,11 @@ import com.auroranet.app.core.smartdns.SmartDnsResolverOption
 data class SmartDnsUiState(
     val options: List<SmartDnsResolverOption> = emptyList(),
     val selectedHost: String? = null,
+    val mode: ResolverSelectionMode = ResolverSelectionMode.AUTOMATIC,
+    val reason: SelectionReason = SelectionReason.NO_EVIDENCE,
+    /** The last automatic pick, shown so the user can see what automatic mode chose. */
+    val autoHost: String? = null,
+    val autoSelectedAtMillis: Long = 0,
     val connection: SmartDnsConnection = SmartDnsConnection.IDLE,
     val error: SmartDnsError? = null,
     val connectedSinceMillis: Long? = null,
@@ -21,6 +28,9 @@ data class SmartDnsUiState(
 ) {
     val selected: SmartDnsResolverOption?
         get() = options.firstOrNull { it.host == selectedHost } ?: options.firstOrNull()
+
+    val automatic: Boolean
+        get() = mode == ResolverSelectionMode.AUTOMATIC
 
     val active: Boolean
         get() = connection == SmartDnsConnection.CONNECTED ||
