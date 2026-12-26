@@ -4,7 +4,7 @@
 
 ### JVM unit tests — `./gradlew testDebugUnitTest`
 
-235 tests in the debug variant, no device required. They cover the parts where a wrong number or a
+320 tests in the debug variant, no device required. They cover the parts where a wrong number or a
 wrong claim would mislead the user.
 
 | File | Covers |
@@ -29,11 +29,21 @@ wrong claim would mislead the user.
 | `core/model/ModelMappingTest.kt` | signal-quality thresholds, sentinels, connection status mapping, settings clamping |
 | `core/rules/InsightEngineTest.kt` | every diagnostic rule family and severity ordering |
 | `core/validation/EndpointValidatorTest.kt` | HTTPS-only, host/IP validation, normalisation, limits |
+| `core/diagnostics/DiagnosticEngineTest.kt` | offline report with null values, invalidated link, drops, probe-loss threshold and sample floor, DNS cause, signal/jitter/latency ordering, no-data states, every cause's evidence |
+| `core/diagnostics/CompositeScoreTest.kt` | weight renormalisation, null below two inputs/four samples, missing metric never becomes 100, grade boundaries, confidence from samples and available inputs |
+| `core/diagnostics/GamingStreamingTest.kt` | gaming unknown below four samples, good/playable/poor boundaries, streaming SD/HD/FHD/UHD and below-SD, buffer risk from jitter/loss, no throughput is unknown not zero, confidence capped |
+| `core/diagnostics/ConnectionDropTrackerTest.kt` | connected→disconnected counting, duplicate snapshots, backwards clock, outage duration |
+| `core/diagnostics/ReportTextTest.kt` | measured values, missing values as unavailable, all limits, gaming/streaming labelled as estimates, no `null` leaks |
+| `core/smartdns/DnsMessageTest.kt` | id rewrite, question end, SERVFAIL/TC replies, malformed input, TCP length framing, compression loop rejection |
+| `core/smartdns/DnsPacketCodecTest.kt` | IPv4/IPv6 UDP parse, fragmented/unsupported/truncated drops, IPv4/IPv6 UDP and TCP checksums against pseudo-headers, endpoint swap, TCP data offset |
+| `core/smartdns/TcpDnsRelayTest.kt` | SYN/SYN-ACK, length-prefixed DNS extraction, response segmentation and sequence numbers, duplicate resend, FIN/ACK close, unknown flow RST, flow cap, idle expiry, zero-length frame, out-of-order reset |
+| `core/smartdns/SmartDnsEligibilityTest.kt` | only validated resolvers offered, measured best first, offline/other-VPN/no-resolver blockers, host-route-only tunnel plan, runtime active states |
+| `data/smartdns/SmartDnsManifestTest.kt` | Robolectric: exactly one `VpnService`, non-exported, `BIND_VPN_SERVICE`, `systemExempted` foreground type |
 | `data/HistoryCodecTest.kt` | JSON round trip, corrupt payloads, probe presets, DNS target parsing |
 | `ui/FormattingTest.kt` | number/unit formatting and null handling |
 | `testDebug/.../SettingIntentsTest.kt` | Robolectric: every settings target offers a screen whose fallback chain ends on app Settings, the permission target produces no intent, every candidate carries `FLAG_ACTIVITY_NEW_TASK` (a non-Activity context would otherwise fail and be misreported), documented public actions are first, Data Saver prefers the AOSP action, a target with no screen reports failure |
 | `testDebug/.../OptimizeStringsTest.kt` | Robolectric: every `ActionReason`, `LimitNote`, `ActionStatus`, `Capability`, `AssessStep`, `MetricKind`, `OutcomeVerdict`, `OutcomeNarrative`, `ResolverVerdict`, `StabilityState`, `StabilityTrend`, `StabilitySignal`, `StabilityAdvice`, `AdvisorNote`, `AdvisorRecommendation`, `UiMessage`, `PrivateDnsMode` and resolver provider renders through the real resource pipeline — a missing format argument would otherwise crash only on the network condition that reaches that branch |
-| `testDebug/.../StartupSmokeTest.kt` | Robolectric: the service locator builds; the Optimize screen composes before the first run; it renders a real plan (action card, measured values, VPN limit); the Stability screen composes a measured window; the Advisor screen composes with no measurement; the Network screen composes |
+| `testDebug/.../StartupSmokeTest.kt` | Robolectric: the service locator builds; the Optimize screen composes before the first run; it renders a real plan (action card, measured values, VPN limit); the Stability screen composes a measured window; the Advisor screen composes with no measurement; the Network screen composes; Health composes with no report and with a real report; Smart DNS composes with no validated resolver |
 
 Run a single class:
 
@@ -51,10 +61,13 @@ needs a device or emulator with API 26+.
 ### What is deliberately not automated
 
 - No test performs real network I/O: results would depend on the CI network and make the suite flaky.
-  `ResolverProbeClient` and `StabilityMonitorRunner` are therefore untested by the suite; what they feed
-  (`ResolverRanker`, `StabilityClassifier`, `ProbeBudget`, `ProbeReusePolicy`) is pure and fully tested.
-  Probe *logic* is tested at the pure-function level (`DnsWireQuery`, planners, evaluators); the socket
-  code is bounded and defensive by construction.
+  `ResolverProbeClient`, `StabilityMonitorRunner`, `DotResolverClient` and `SmartDnsVpnService` are
+  therefore not exercised end-to-end; what they feed (`ResolverRanker`, `StabilityClassifier`,
+  `ProbeBudget`, `ProbeReusePolicy`, `DiagnosticEngine`, `DnsMessage`, `DnsPacketCodec`, `TcpDnsRelay`)
+  is pure and fully tested. The VPN service's manifest contract is tested with Robolectric; its socket
+  loop is bounded and defensive by construction and needs manual device QA.
+- No test opens a real TUN device or performs a TLS handshake. The DNS packet codec validates checksums
+  against both IPv4 and IPv6 pseudo-headers in pure Kotlin.
 - No test asserts that a system setting changed: that would require a device plus permission to write
   settings, which the app does not have by design.
 
@@ -103,6 +116,19 @@ Run these on a physical phone with a SIM. Each row lists the expected, honest ou
 | Speed test with a valid URL and 1 MB cap | Stops at the cap; reports bytes, duration, stop reason, timestamp, context |
 | Clear history | Confirmation dialog, then empty state |
 | Switch language to Persian | RTL layout, Persian labels, numbers still readable, optimizer strings translated |
+| Network health with no network | Offline cause, null score `—`, no invented latency/DNS/throughput, every limit shown |
+| Network health on a normal link | 8 probes + 2 lookups complete; score, components and confidence are consistent with the samples; probe loss explicitly labelled |
+| Cancel network health mid-run | Job cancels, no partial report stored, button returns |
+| Export a health report | Android share sheet opens with plain text; no network call and no file uploaded |
+| Smart DNS with no validated resolver | Connect disabled, "Run the optimizer first" opens Optimize |
+| Smart DNS Connect, consent granted | Android consent dialog appears; service notification appears; DNS queries increment; non-DNS traffic still uses the normal route |
+| Smart DNS Connect, consent denied | Nothing starts; explicit denial message; no VPN service in the notification shade |
+| Smart DNS disconnect from screen | Service and notification disappear; status returns to Not connected |
+| Smart DNS disconnect from notification | Same, without reopening the app |
+| Smart DNS while another VPN is active | Connect blocked with "another VPN" explanation; the other VPN is untouched |
+| Smart DNS while Android Private DNS is a hostname | App documents that Private DNS may bypass the virtual resolver; it does not write the setting |
+| Cancel/revoke Smart DNS from Android settings | Service publishes REVOKED/ERROR and stops; it does not reconnect silently |
+| Rotate while Smart DNS connected | Service and state survive; screen re-reads the bridge state |
 
 ## CI
 

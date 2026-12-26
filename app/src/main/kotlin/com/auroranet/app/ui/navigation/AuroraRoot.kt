@@ -63,11 +63,13 @@ import com.auroranet.app.ui.messageText
 import com.auroranet.app.ui.screens.AdvisorScreen
 import com.auroranet.app.ui.screens.DashboardScreen
 import com.auroranet.app.ui.screens.DiagnosticsScreen
+import com.auroranet.app.ui.screens.HealthScreen
 import com.auroranet.app.ui.screens.HistoryScreen
 import com.auroranet.app.ui.screens.InsightsScreen
 import com.auroranet.app.ui.screens.OptimizeScreen
 import com.auroranet.app.ui.screens.SettingsScreen
 import com.auroranet.app.ui.screens.SignalScreen
+import com.auroranet.app.ui.screens.SmartDnsScreen
 import com.auroranet.app.ui.screens.SpeedTestScreen
 import com.auroranet.app.ui.screens.StabilityScreen
 import com.auroranet.app.ui.theme.isAuroraDark
@@ -83,6 +85,8 @@ object Routes {
     const val HISTORY = "history"
     const val STABILITY = "stability"
     const val ADVISOR = "advisor"
+    const val HEALTH = "health"
+    const val SMART_DNS = "smart_dns"
 }
 
 private data class BottomItem(val route: String, val labelRes: Int, val icon: ImageVector)
@@ -107,6 +111,10 @@ fun AuroraRoot(viewModel: AuroraViewModel) {
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted -> viewModel.onPhonePermissionResult(granted) }
+
+    val vpnConsentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) { result -> viewModel.onSmartDnsConsentResult(result.resultCode == Activity.RESULT_OK) }
 
     val snackbarMessage = state.message?.let { messageText(it) }
     LaunchedEffect(state.message) {
@@ -183,6 +191,8 @@ fun AuroraRoot(viewModel: AuroraViewModel) {
                         onOpenInsights = { navController.navigateTopLevel(Routes.INSIGHTS) },
                         onOpenStability = { navController.navigate(Routes.STABILITY) },
                         onOpenAdvisor = { navController.navigate(Routes.ADVISOR) },
+                        onOpenHealth = { navController.navigate(Routes.HEALTH) },
+                        onOpenSmartDns = { navController.navigate(Routes.SMART_DNS) },
                     )
                 }
                 composable(Routes.SIGNAL) {
@@ -232,6 +242,29 @@ fun AuroraRoot(viewModel: AuroraViewModel) {
                         onOpenStability = { navController.navigate(Routes.STABILITY) },
                     )
                 }
+                composable(Routes.HEALTH) {
+                    HealthScreen(
+                        state = state,
+                        onRun = viewModel::runDiagnostics,
+                        onCancel = viewModel::cancelDiagnostics,
+                        onOpenOptimizer = { navController.navigateTopLevel(Routes.OPTIMIZE) },
+                        onOpenStability = { navController.navigate(Routes.STABILITY) },
+                        onOpenSpeed = { navController.navigate(Routes.SPEED) },
+                        onRequestPermission = { permissionLauncher.launch(Manifest.permission.READ_PHONE_STATE) },
+                    )
+                }
+                composable(Routes.SMART_DNS) {
+                    SmartDnsScreen(
+                        state = state,
+                        onSelect = viewModel::selectSmartDnsResolver,
+                        onConnect = {
+                            val consent = viewModel.smartDnsConsentIntent()
+                            if (consent == null) viewModel.startSmartDns() else vpnConsentLauncher.launch(consent)
+                        },
+                        onDisconnect = viewModel::stopSmartDns,
+                        onOpenOptimizer = { navController.navigateTopLevel(Routes.OPTIMIZE) },
+                    )
+                }
                 composable(Routes.HISTORY) {
                     HistoryScreen(
                         state = state,
@@ -257,7 +290,7 @@ private fun AuroraBottomBar(currentRoute: String, onNavigate: (String) -> Unit) 
     val selectedRoute = when (currentRoute) {
         Routes.SPEED -> Routes.TESTS
         Routes.HISTORY -> Routes.SETTINGS
-        Routes.STABILITY, Routes.ADVISOR -> Routes.DASHBOARD
+        Routes.STABILITY, Routes.ADVISOR, Routes.HEALTH, Routes.SMART_DNS -> Routes.DASHBOARD
         else -> currentRoute
     }
     Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)) {

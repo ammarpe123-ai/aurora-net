@@ -42,6 +42,7 @@ says the current value is unavailable instead of guessing.
 | Data Saver | `android.settings.DATA_SAVER_SETTINGS` (present in AOSP's Settings manifest, absent from the public SDK, tried by string) → fallback `Settings.ACTION_DATA_USAGE_SETTINGS` → fallback `Settings.ACTION_SETTINGS` | re-reads `getRestrictBackgroundStatus()` |
 | Preferred network mode / operator | `Settings.ACTION_NETWORK_OPERATOR_SETTINGS` | none; Android exposes no API to read the preferred network type, so the card says so |
 | Phone-state permission | runtime permission dialog | `checkSelfPermission` |
+| Smart DNS Connect | `VpnService.prepare()` system consent, then the app's DNS-only foreground service | service state + forwarded/failed query counters; never claims another app's traffic changed |
 
 Every launch catches `ActivityNotFoundException` and falls through to the next candidate. If all of them
 fail on a vendor build, the action is marked "could not open settings" instead of pretending.
@@ -81,8 +82,9 @@ probed too, so a broken setting is detected rather than assumed to work.
 
 ## 3. There is exactly one VPN slot
 
-Android permits one active VPN at a time. Aurora Net declares **no service at all**, so it cannot and
-does not compete for that slot.
+Android permits one active VPN at a time. Aurora Net declares exactly one service, and only for the
+optional, user-initiated **Smart DNS Connect** feature. It is not a general VPN and does not take over
+app traffic.
 
 - Detection: `NetworkCapabilities.TRANSPORT_VPN` on the active network, plus a best-effort scan of
   `ConnectivityManager.getAllNetworks()` for a VPN transport when the VPN is not the default network.
@@ -90,13 +92,41 @@ does not compete for that slot.
   optimizer adds `LimitNote.VPN_OWNS_ROUTING`.
 - No interference: the app never calls `setUnderlyingNetworks`, never requests a VPN network, never
   binds sockets away from the default route, and never disables or advises disabling a VPN.
-- Honest consequence: while a VPN is active, DNS and latency measurements describe the tunnel path, and
-  Private DNS may be overridden by the VPN's own resolver. The UI says this instead of implying the
-  measured gain applies to the raw cellular link.
+- Smart DNS is blocked while another VPN owns the slot (`SmartDnsEligibility.OTHER_VPN`). The app does
+  not call `VpnService.prepare` to replace that VPN.
+- Honest consequence: while a third-party VPN is active, DNS and latency measurements describe the
+  tunnel path, and Private DNS may be overridden by the VPN's own resolver. The UI says this instead of
+  implying the measured gain applies to the raw cellular link.
 
 A direct-vs-tunnel comparison is deliberately **not** implemented: it would require binding probes to
 the underlying cellular network, which is a form of routing around the user's VPN. That is out of scope
 by product rule, not by technical impossibility.
+
+## 3a. Smart DNS Connect is DNS-only by construction
+
+`SmartDnsVpnService` is the only `VpnService` in the app. It is opt-in, needs Android's VPN consent
+dialog, and is built to carry DNS and nothing else:
+
+| Property | Implementation |
+| --- | --- |
+| Routes | Host routes for `10.111.222.1/32` and `fd00:1111:2222::1/128` only. No default route. |
+| Addresses | Virtual local addresses `10.111.222.2/32` and `fd00:1111:2222::2/128`; virtual DNS servers as above. |
+| Accepted packets | UDP/TCP destination port 53 to those two virtual addresses. Everything else is dropped. |
+| Upstream | DNS-over-TLS to the selected resolver on TCP 853, validated with the platform trust manager, SNI and hostname verification. Every upstream socket is `protect()`ed before connect. |
+| Bounded work | 16 concurrent UDP queries, 8 TCP flows, 15 s TCP idle expiry, 5 s TLS connect, 5 s read, 1,400-byte UDP response cap with TCP fallback. |
+| Lifecycle | Foreground service + mandatory notification with Disconnect. `onRevoke` stops immediately and never reconnects by itself. |
+| Coexistence | Other VPN active → Connect blocked. This app never disables, bypasses or routes around another VPN. |
+
+What it cannot do:
+
+- It cannot change Android Private DNS. If Private DNS is pinned to a hostname, Android may use its own
+  DoT path and bypass the virtual resolver; the UI tells the user to set it to Automatic themselves.
+- It cannot carry IPv6 DNS from apps if the kernel or resolver chooses a path outside the two virtual
+  addresses; it advertises both families, but the OS decides.
+- It cannot proxy arbitrary TCP/UDP, inspect app payloads, or make a slow link faster.
+- It cannot coexist with another VPN on stock Android: one slot, one owner. The app reports that limit
+  rather than pretending otherwise.
+- It is not a speed or censorship-bypass tool, and it makes no claim to defeat ISP throttling.
 
 ## 4. Signal strength is partial and permission-gated
 
@@ -147,8 +177,11 @@ distinguish loss from blocking, DNS failure or refusal.
 
 - `READ_PHONE_STATE` is a runtime permission, requested only from the Signal screen or the optimizer's
   explicit action, always with in-app rationale.
+- `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_SYSTEM_EXEMPTED` are normal permissions used only by
+  the DNS-only service while Smart DNS is connected. The VPN consent itself is a system dialog, not a
+  manifest permission.
 - Location permissions are never declared, so cell identity cannot leak.
-- No `QUERY_ALL_PACKAGES`, no `POST_NOTIFICATIONS`, no foreground service, no exact alarms.
+- No `QUERY_ALL_PACKAGES`, no `POST_NOTIFICATIONS`, no exact alarms.
 - No `WRITE_SECURE_SETTINGS`: it cannot be granted to a sideloaded app without `adb`, and asking for it
   would be a lie about what the app can do.
 
@@ -158,10 +191,13 @@ There is no background monitoring. Network/signal polling lives in the ViewModel
 the UI; the optimizer runs only when you tap it. WorkManager was deliberately not added: a periodic
 sampler would drain battery and imply continuous monitoring the app cannot honestly provide.
 
-The stability monitor is the closest thing to continuous measurement, and it is deliberately not a
-service: it starts when the screen resumes, samples one TCP handshake every three seconds for at most
-twenty samples, and the resume effect cancels it when the screen is paused. There is no foreground
-service, no wake lock and no alarm.
+The stability monitor is the closest thing to continuous measurement outside Smart DNS, and it is
+deliberately not a service: it starts when the screen resumes, samples one TCP handshake every three
+seconds for at most twenty samples, and the resume effect cancels it when the screen is paused.
+
+The only foreground service is `SmartDnsVpnService`, and only while the user has connected Smart DNS.
+It stops when disconnected, revoked, or when the tunnel fails. There is no wake lock, no alarm, no
+WorkManager and no background polling of any kind.
 
 ## 9a. What the DNS intelligence can and cannot tell you
 
@@ -175,6 +211,9 @@ service, no wake lock and no alarm.
   makes a saturated radio faster, and the app never claims otherwise.
 - Repeated probes are bounded: at most three sessions per candidate, a fixed candidate list, a cap on
   concurrency, and a hard stop on non-transient failures (blocked port, broken hostname).
+- Smart DNS reuses those validated results; it does not re-probe while connected. Its own forwarded-query
+  counters are measured, not estimated, but they count DNS messages, not bytes. The app's probe-data
+  budget does not meter Smart DNS traffic because Android exposes no per-app byte counter.
 
 ## 9b. Probe data accounting
 
@@ -188,8 +227,8 @@ it cannot limit other apps. On an unmetered link the budget is not applied at al
 - MIUI moves Private DNS to **Settings → Connection & sharing → Private DNS**. The optimizer's steps
   mention both the AOSP path and the MIUI path, because the app cannot know which skin it is running on
   from the network APIs.
-- MIUI's "always-on VPN" can hold the VPN slot with its own tunnel; the app reports the VPN and does not
-  interfere.
+- MIUI's "always-on VPN" can hold the VPN slot with its own tunnel; the app reports the VPN, blocks
+  Smart DNS Connect, and does not interfere.
 - Battery saver on MIUI restricts background data. The app does not claim to change it; Data Saver is
   the documented, user-confirmed lever.
 - None of this has been verified on physical hardware in this repository's CI: the build is verified by

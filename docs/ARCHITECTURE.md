@@ -4,8 +4,11 @@
 
 1. **Optimizer first.** The primary flow is `Optimize now`: assess → validate → act → verify → roll
    back. Diagnostics are secondary screens that feed it.
-2. **No VPN involvement.** No `VpnService`, no `NetworkAgent`, no tunnel, no proxy, no packet capture.
-   The app must keep working while another app owns Android's single VPN slot.
+2. **No general-purpose VPN involvement.** The only `VpnService` is the opt-in, DNS-only
+   `SmartDnsVpnService` (host routes for two virtual resolver addresses, no default route, UDP/TCP DNS
+   relayed over DoT). There is no `NetworkAgent`, no general proxy, no packet capture and no route
+   manipulation. The rest of the app keeps working while another app owns Android's single VPN slot,
+   and Smart DNS Connect is blocked while that is the case.
 3. **Rootless.** Only public SDK APIs, and no `WRITE_SECURE_SETTINGS`.
 4. **Honest.** A value is either measured or `—`. A change is either applied and verified, or presented
    as something only the user can do. "Impossible" is a first-class state, not hidden.
@@ -17,7 +20,8 @@
 ```mermaid
 flowchart TB
     subgraph UI["ui/ — Compose"]
-        screens[Screens: Optimize, Network, Signal, Tests, Speed, Insights, History, Settings]
+        screens[Screens: Optimize, Dashboard, Signal, Tests, Speed, Insights, History, Settings,
+                Stability, Advisor, Health, Smart DNS]
         comps[Components: GlassCard, StatusPill, MetricTile, SignalGauge, ...]
         theme[Theme: Aurora palette, dark/light]
         nav[AuroraRoot: bottom bar + NavHost + resume hook]
@@ -26,8 +30,10 @@ flowchart TB
     subgraph CORE["core/ — pure Kotlin, unit-tested"]
         models[model: snapshots, reports, settings]
         metrics[metrics: Statistics, Latency/DNS calculators]
-        rules[rules: InsightEngine]
+        rules[rules: InsightEngine, StabilityClassifier, ConnectionAdvisor]
         optimizer[optimizer: OptimizerEngine, PrivateDnsPlanner, OutcomeEvaluator, ResolverCatalog, DnsWireQuery, capability model]
+        diagnostics[diagnostics: DiagnosticEngine, CompositeScore, profiles, ReportText]
+        smartdns[smartdns: DnsMessage, DnsPacketCodec, TcpDnsRelay, eligibility, tunnel plan]
         validation[validation: EndpointValidator]
     end
     subgraph DATA["data/ — Android adapters"]
@@ -38,6 +44,8 @@ flowchart TB
         speed[SpeedTestRunner]
         assess[NetworkAssessor]
         probe[ResolverProbeClient]
+        diagrun[DiagnosticRunner]
+        smart[SmartDnsController / SmartDnsVpnService / DotResolverClient]
         sys[SystemNetworkSettings]
         intents[SettingIntents]
         local[SettingsStore / HistoryStore + codec]
@@ -50,6 +58,11 @@ flowchart TB
     assess --> dns
     assess --> probe
     assess --> sys
+    vm --> diagrun
+    vm --> smart
+    diagrun --> lat
+    diagrun --> dns
+    smart -->|DoT 853, DNS only| net
     conn -->|ConnectivityManager| android[(Android)]
     sig -->|TelephonyManager| android
     probe -->|TLS 853| net[(Network)]
@@ -172,6 +185,11 @@ Everything is user-initiated, cancellable, and bounded by bytes and time.
 | `data/local/Stores.kt` | DataStore settings + history (JSON array, cap 200) |
 | `ui/AuroraViewModel.kt` | UI state, test commands, optimizer state machine, history persistence |
 | `ui/OptimizerUiState.kt` | Optimizer phases, action records, pending setting, verification |
+| `core/diagnostics/*` | Bottleneck rules, transparent composite score, probe-loss estimate, gaming/streaming profiles, report text |
+| `core/smartdns/*` | DNS message/question safety, IPv4/IPv6 UDP/TCP packet codec, TCP DNS relay, eligibility, virtual tunnel plan |
+| `data/diagnostics/DiagnosticRunner.kt` | Bounded health pass (8 TCP/TLS probes, 2 DNS lookups), cancellable |
+| `data/smartdns/*` | DoT client, one-process bridge, DNS-only foreground `VpnService` |
+| `ui/HealthScreen.kt`, `ui/SmartDnsScreen.kt` | 3.0 screens, reached from the dashboard |
 | `ui/UiText.kt` | Localised labels and pure formatters |
 | `ui/navigation/AuroraRoot.kt` | Scaffold, bottom bar (Optimize first), routes, permission launcher, resume hook |
 | `ui/screens/OptimizeScreen.kt` | The primary flow, action cards, before/after block, limits card |
@@ -263,3 +281,62 @@ calculators, optional history records storing numbers and tags only.
   the optimizer uses DNS and round-trip latency, which it can measure against neutral endpoints.
 - **DataStore instead of Room**; **polling instead of WorkManager**; **manual service locator instead of
   Hilt** — same reasoning as before: small scope, foreground-only, one module.
+
+
+## 3.0: diagnostics and Smart DNS
+
+### Health report
+
+`DiagnosticRunner` makes one bounded pass and passes only summaries into the pure engine:
+
+```
+LatencyProbe (8 TCP/TLS probes, 2.5 s timeout, 250 ms spacing)
+DnsBenchmark (2 hosts x 1 cache-bypassed lookup, platform timeout)
+        ↓
+DiagnosticInput(network, signal, latency, dns, throughput?, resolverProbes, stability, drops)
+        ↓
+DiagnosticEngine ──► causes + confidence + evidence
+                 ──► ProbeLossEstimate (TCP/HTTPS probe loss, never ICMP)
+                 ──► CompositeScore (latency 30 / jitter 20 / loss 25 / DNS 15 / signal 10)
+                 ──► GamingProfile / StreamingProfile (estimates, not interception)
+                 ──► notes (missing metric) + limits (platform impossibility)
+```
+
+- Weights are renormalised across the inputs that were actually measured. Below two inputs or four
+  samples the score is **null**, not zero.
+- Probe loss is valid only with at least six attempts; the runner uses eight so the result is adequate.
+  Failure is still labelled *probe loss*, because a blocked port and a captive portal look identical.
+- Offline returns immediately with `OFFLINE` cause, null latency/DNS/throughput and a null score.
+- Export is `ReportText.build(report, labels)`: pure Kotlin formatting, labels supplied by Compose, no
+  upload. History stores only numbers and enum tags.
+- Connection drops are counted by `ConnectionDropTracker` from the same connectivity snapshots the UI
+  already receives; there is no background collector.
+
+### Smart DNS Connect (the only VpnService)
+
+```mermaid
+flowchart LR
+    UI[SmartDnsScreen] -- Connect --> CTRL[SmartDnsController]
+    CTRL -- VpnService.prepare --> SYS[Android consent]
+    SYS -- granted --> SVC[SmartDnsVpnService]
+    SVC -- host routes only --> TUN[TUN fd]
+    TUN -- UDP/TCP port 53 --> RELAY[TcpDnsRelay / UDP handler]
+    RELAY -- DoT 853, protect socket --> DOT[DotResolverClient]
+    SVC -- state --> BRIDGE[SmartDnsBridge]
+    BRIDGE --> VM[AuroraViewModel] --> UI
+```
+
+- `SmartDnsEligibility` only offers resolvers that passed the 2.0 repeated DoT validation on this
+  network. No validated resolver, no network, or another VPN active → Connect is blocked with a reason.
+- `SmartDnsController` resolves the chosen hostname to up to four literal addresses **before** the
+  tunnel starts, so the service never needs DNS to reach its own upstream.
+- The builder adds `10.111.222.1/32` and `fd00:1111:2222::1/128`, their DNS servers, and nothing else.
+  There is no `0.0.0.0/0`, no `::/0`, no per-app exclusion and no other route.
+- UDP DNS is capped at 16 concurrent queries; responses above 1,400 bytes become a truncated reply so
+  the client retries TCP. TCP DNS uses a bounded flow table (8), length-prefixed frames and idle expiry.
+- Upstream sockets are `protect()`ed before connect, so DoT does not re-enter the tunnel. TLS uses the
+  platform trust manager, SNI and explicit hostname verification; no trust-all path exists.
+- The foreground notification is mandatory and has a Disconnect action. `onRevoke` (user or system
+  revoking the VPN) publishes `REVOKED`, tears the tunnel down and never re-establishes silently.
+- The service never calls `setUnderlyingNetworks`, never disables another VPN, and has no
+  `NetworkAgent`.

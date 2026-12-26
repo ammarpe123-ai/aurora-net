@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Science
@@ -70,6 +71,8 @@ fun DashboardScreen(
     onOpenInsights: () -> Unit,
     onOpenStability: () -> Unit,
     onOpenAdvisor: () -> Unit,
+    onOpenHealth: () -> Unit,
+    onOpenSmartDns: () -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -103,6 +106,25 @@ fun DashboardScreen(
         item { ConnectionHero(state) }
 
         item { QuickMetrics(state) }
+
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ActionCard(
+                    modifier = Modifier.weight(1f),
+                    title = stringResource(R.string.health_title),
+                    subtitle = stringResource(R.string.health_card_subtitle),
+                    icon = { Icon(Icons.Rounded.Timeline, contentDescription = null, tint = AuroraTeal) },
+                    onClick = onOpenHealth,
+                )
+                ActionCard(
+                    modifier = Modifier.weight(1f),
+                    title = stringResource(R.string.smart_dns_title),
+                    subtitle = stringResource(R.string.smart_dns_card_subtitle),
+                    icon = { Icon(Icons.Rounded.Lock, contentDescription = null, tint = AuroraViolet) },
+                    onClick = onOpenSmartDns,
+                )
+            }
+        }
 
         item {
             GlassCard(modifier = Modifier.fillMaxWidth()) {

@@ -43,6 +43,7 @@ class SettingsRepository(context: Context) {
             prefs[Keys.THEME_MODE] = next.themeMode.name
             prefs[Keys.KEEP_HISTORY] = next.keepHistory
             prefs[Keys.ONBOARDING_SEEN] = next.onboardingSeen
+            prefs[Keys.SMART_DNS_HOST] = next.smartDnsHost
             prefs[Keys.DAILY_PROBE_BUDGET_MB] = next.dailyProbeBudgetMb
         }
     }
@@ -63,6 +64,7 @@ class SettingsRepository(context: Context) {
                 .getOrDefault(ThemeMode.SYSTEM),
             keepHistory = prefs[Keys.KEEP_HISTORY] ?: defaults.keepHistory,
             onboardingSeen = prefs[Keys.ONBOARDING_SEEN] ?: defaults.onboardingSeen,
+            smartDnsHost = prefs[Keys.SMART_DNS_HOST] ?: defaults.smartDnsHost,
             dailyProbeBudgetMb = prefs[Keys.DAILY_PROBE_BUDGET_MB] ?: defaults.dailyProbeBudgetMb,
         ).sanitized()
     }
@@ -80,6 +82,7 @@ class SettingsRepository(context: Context) {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val KEEP_HISTORY = booleanPreferencesKey("keep_history")
         val ONBOARDING_SEEN = booleanPreferencesKey("onboarding_seen")
+        val SMART_DNS_HOST = stringPreferencesKey("smart_dns_host")
         val DAILY_PROBE_BUDGET_MB = intPreferencesKey("daily_probe_budget_mb")
     }
 }
