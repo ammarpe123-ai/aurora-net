@@ -125,7 +125,12 @@ What it cannot do:
   addresses; it advertises both families, but the OS decides.
 - It cannot proxy arbitrary TCP/UDP, inspect app payloads, or make a slow link faster.
 - It cannot coexist with another VPN on stock Android: one slot, one owner. The app reports that limit
-  rather than pretending otherwise.
+  rather than pretending otherwise. A VPN started by another app between the eligibility check and
+  Android's consent dialog is outside the app's control; the service checks again before `establish()`
+  and refuses if a VPN transport is then visible, but the system dialog remains authoritative.
+- The app does not request `POST_NOTIFICATIONS`. If the user denied notifications on Android 13+, the
+  ongoing notification may not appear in the shade; Disconnect remains available in the Smart DNS
+  screen and Android's VPN settings. The service is still foreground and still revocable.
 - It is not a speed or censorship-bypass tool, and it makes no claim to defeat ISP throttling.
 
 ## 4. Signal strength is partial and permission-gated
