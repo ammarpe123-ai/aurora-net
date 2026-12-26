@@ -227,6 +227,11 @@ bytes the app's own probes measured and reported (`bytesTransferred` on each res
 download/upload byte counts of a speed test). It is a guard rail for the user's plan, not a meter, and
 it cannot limit other apps. On an unmetered link the budget is not applied at all.
 
+The 3.0 health pass is a separate probe path: 8 HEAD/TCP round trips plus 2 `DnsResolver` lookups.
+Android exposes no byte count for those APIs, so those few KB are not added to the counter. The pass
+is bounded by probe count and timeout, is user-initiated, and never loops in the background; the
+resolver benchmark and speed tests remain exactly counted.
+
 ## 10. Device notes (Redmi Note 9 Pro, MIUI 12 / Android 12)
 
 - MIUI moves Private DNS to **Settings → Connection & sharing → Private DNS**. The optimizer's steps

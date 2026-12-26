@@ -165,6 +165,6 @@ settings and opens screens, it never writes them. Use
 review failure.
 
 Probe cost accounting lives in `ProbeBudget`/`ProbeUsageRepository`; if you add a new probe path, feed
-its measured bytes into `locator.probeUsage.record(...)` or the budget silently under-counts. The health
-pass reuses `LatencyProbe`/`DnsBenchmark`, and Smart DNS forwarded DNS is user traffic, not a probe, so
-neither adds a byte-accounted probe path.
+its measured bytes into `locator.probeUsage.record(...)` or document why Android exposes no such count.
+The health pass reuses `LatencyProbe`/`DnsBenchmark`, which expose no byte count; that bounded pass is
+documented as not added. Smart DNS forwarded DNS is user traffic, not a probe, and is never counted.
