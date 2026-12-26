@@ -11,12 +11,17 @@ package com.auroranet.app.core.optimizer
  *
  * Honest by construction: entries expire, failures are never cached (a failed lookup must be visible
  * again next time), and the hit/miss counters are shown to the user.
+ *
+ * The resolver probe runs several candidates concurrently on the IO dispatcher, and they all share one
+ * cache, so every access is guarded by a monitor. Without it a concurrent `LinkedHashMap` read/write can
+ * throw or corrupt the map mid-pass.
  */
 class DnsCache(
     private val maxEntries: Int = DEFAULT_MAX_ENTRIES,
     private val ttlMillis: Long = DEFAULT_TTL_MS,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
+    private val lock = Any()
     private class Entry(
         val addresses: List<String>,
         val expiresAtMillis: Long,
@@ -32,28 +37,28 @@ class DnsCache(
     var evictions: Int = 0
         private set
 
-    fun get(host: String): List<String>? {
-        val key = normalize(host) ?: return null
+    fun get(host: String): List<String>? = synchronized(lock) {
+        val key = normalize(host) ?: return@synchronized null
         val entry = entries[key]
         if (entry == null) {
             misses++
-            return null
+            return@synchronized null
         }
         val now = clock()
         if (now >= entry.expiresAtMillis) {
             entries.remove(key)
             misses++
-            return null
+            return@synchronized null
         }
         entry.lastUsedAtMillis = now
         hits++
-        return entry.addresses
+        entry.addresses
     }
 
     /** Caches a successful lookup. Empty address lists are ignored: a failure is never cached. */
-    fun put(host: String, addresses: List<String>, ttlMillis: Long = this.ttlMillis) {
-        val key = normalize(host) ?: return
-        if (addresses.isEmpty() || ttlMillis <= 0) return
+    fun put(host: String, addresses: List<String>, ttlMillis: Long = this.ttlMillis) = synchronized(lock) {
+        val key = normalize(host) ?: return@synchronized
+        if (addresses.isEmpty() || ttlMillis <= 0) return@synchronized
         entries.remove(key)
         while (entries.size >= maxEntries.coerceAtLeast(1)) {
             evictLeastRecentlyUsed()
@@ -62,18 +67,18 @@ class DnsCache(
         entries[key] = Entry(addresses.toList(), now + ttlMillis, now)
     }
 
-    fun clear() {
-        entries.clear()
+    fun clear() = synchronized(lock) { entries.clear() }
+
+    fun size(): Int = synchronized(lock) { entries.size }
+
+    fun stats(): DnsCacheStats = synchronized(lock) {
+        DnsCacheStats(
+            hits = hits,
+            misses = misses,
+            evictions = evictions,
+            entries = entries.size,
+        )
     }
-
-    fun size(): Int = entries.size
-
-    fun stats(): DnsCacheStats = DnsCacheStats(
-        hits = hits,
-        misses = misses,
-        evictions = evictions,
-        entries = entries.size,
-    )
 
     private fun evictLeastRecentlyUsed() {
         val victim = entries.entries.minByOrNull { it.value.lastUsedAtMillis } ?: return

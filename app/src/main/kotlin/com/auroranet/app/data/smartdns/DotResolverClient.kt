@@ -41,7 +41,10 @@ class DotResolverClient(
 ) {
     private val mutex = Mutex()
     private val nextId = AtomicInteger(1)
-    private var socket: SSLSocket? = null
+
+    // Written by query paths under [mutex] but also cleared from close()/shutdown() on another thread,
+    // so it must be volatile for that cross-thread teardown to be seen.
+    @Volatile private var socket: SSLSocket? = null
 
     suspend fun connect() = withContext(Dispatchers.IO) {
         mutex.withLock { ensureConnected() }
