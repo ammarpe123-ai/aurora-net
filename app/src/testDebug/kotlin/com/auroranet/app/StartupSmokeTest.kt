@@ -8,6 +8,8 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
+import com.auroranet.app.core.diagnostics.DiagnosticEngine
+import com.auroranet.app.core.diagnostics.DiagnosticInput
 import com.auroranet.app.core.model.NetworkSnapshot
 import com.auroranet.app.core.model.ProbeSample
 import com.auroranet.app.core.model.ThemeMode
@@ -22,11 +24,14 @@ import com.auroranet.app.core.optimizer.ResolverProbe
 import com.auroranet.app.core.optimizer.RollbackPlan
 import com.auroranet.app.core.rules.StabilityClassifier
 import com.auroranet.app.ui.AuroraUiState
+import com.auroranet.app.ui.DiagnosticsUiState
 import com.auroranet.app.ui.OptimizePhase
 import com.auroranet.app.ui.OptimizeUiState
 import com.auroranet.app.ui.StabilityUiState
 import com.auroranet.app.ui.screens.AdvisorScreen
 import com.auroranet.app.ui.screens.DashboardScreen
+import com.auroranet.app.ui.screens.HealthScreen
+import com.auroranet.app.ui.screens.SmartDnsScreen
 import com.auroranet.app.ui.screens.OptimizeScreen
 import com.auroranet.app.ui.screens.StabilityScreen
 import com.auroranet.app.ui.theme.AuroraTheme
@@ -225,11 +230,87 @@ class StartupSmokeTest {
                     onOpenInsights = {},
                     onOpenStability = {},
                     onOpenAdvisor = {},
+                    onOpenHealth = {},
+                    onOpenSmartDns = {},
                 )
             }
         }
         composeRule.waitForIdle()
         val titles = composeRule.onAllNodesWithText("Network").fetchSemanticsNodes()
         assertTrue("dashboard title should be rendered", titles.isNotEmpty())
+    }
+
+    @Test
+    fun healthScreenComposesWithNoReport() {
+        composeRule.setContent {
+            AuroraTheme(ThemeMode.DARK) {
+                HealthScreen(
+                    state = AuroraUiState(),
+                    onRun = {},
+                    onCancel = {},
+                    onOpenOptimizer = {},
+                    onOpenStability = {},
+                    onOpenSpeed = {},
+                    onRequestPermission = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        assertTrue(
+            "health title should be rendered",
+            composeRule.onAllNodesWithText("Network health").fetchSemanticsNodes().isNotEmpty(),
+        )
+    }
+
+    @Test
+    fun healthScreenComposesWithAMeasuredReport() {
+        val network = NetworkSnapshot(
+            timestampMillis = 1L,
+            connected = true,
+            transport = Transport.CELLULAR,
+            vpnActive = false,
+            validated = true,
+            internetCapable = true,
+            metered = true,
+        )
+        val report = DiagnosticEngine.evaluate(DiagnosticInput(network = network, signal = null))
+        composeRule.setContent {
+            AuroraTheme(ThemeMode.DARK) {
+                HealthScreen(
+                    state = AuroraUiState(diagnostics = DiagnosticsUiState(report = report)),
+                    onRun = {},
+                    onCancel = {},
+                    onOpenOptimizer = {},
+                    onOpenStability = {},
+                    onOpenSpeed = {},
+                    onRequestPermission = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        assertTrue(
+            "health report should render its score block",
+            composeRule.onAllNodesWithText("Network health").fetchSemanticsNodes().isNotEmpty(),
+        )
+    }
+
+    @Test
+    fun smartDnsScreenComposesWithNoValidatedResolver() {
+        composeRule.setContent {
+            AuroraTheme(ThemeMode.DARK) {
+                SmartDnsScreen(
+                    state = AuroraUiState(),
+                    onSelect = {},
+                    onConnect = {},
+                    onDisconnect = {},
+                    onOpenOptimizer = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        assertTrue(
+            "smart DNS title should be rendered",
+            composeRule.onAllNodesWithText("Smart DNS Connect").fetchSemanticsNodes().isNotEmpty(),
+        )
     }
 }

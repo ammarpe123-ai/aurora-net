@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Internet access for opt-in reachability/DNS/throughput probes. -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -7,6 +8,9 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Optional: read signal strength and radio type. Every other feature works without it. -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <!-- Smart DNS Connect runs its DNS-only tunnel as a foreground service. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
 
     <uses-feature
         android:name="android.hardware.telephony"
@@ -35,5 +39,25 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!--
+            Exactly one VpnService, used only for DNS. It has no default route: the builder adds
+            host routes for two virtual resolver addresses and nothing else. It never proxies or
+            inspects app traffic. The user starts it only after Android's VpnService.prepare consent.
+
+            Android's systemExempted type is allowed for VPN apps (Settings > Network & internet >
+            VPN). Lint only knows the exact-alarm criterion, so the false positive is suppressed
+            here rather than adding an unrelated exact-alarm permission.
+        -->
+        <service
+            android:name=".data.smartdns.SmartDnsVpnService"
+            android:exported="false"
+            android:foregroundServiceType="systemExempted"
+            android:permission="android.permission.BIND_VPN_SERVICE"
+            tools:ignore="ForegroundServicePermission">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

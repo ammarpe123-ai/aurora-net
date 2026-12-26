@@ -1,10 +1,17 @@
 package com.auroranet.app.ui
 
+import android.content.Intent
 import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.auroranet.app.ServiceLocator
+import com.auroranet.app.core.diagnostics.ConnectionDropTracker
+import com.auroranet.app.core.diagnostics.NetworkDiagnosticReport
+import com.auroranet.app.core.smartdns.SmartDnsBlocker
+import com.auroranet.app.core.smartdns.SmartDnsConnection
+import com.auroranet.app.core.smartdns.SmartDnsEligibility
+import com.auroranet.app.core.smartdns.SmartDnsError
 import com.auroranet.app.core.model.AuroraSettings
 import com.auroranet.app.core.model.DnsReport
 import com.auroranet.app.core.model.HistoryKind
@@ -50,7 +57,9 @@ import com.auroranet.app.core.rules.StabilityAdvisor
 import com.auroranet.app.core.rules.StabilityClassifier
 import com.auroranet.app.core.validation.EndpointValidator
 import com.auroranet.app.core.validation.UrlValidation
+import com.auroranet.app.data.diagnostics.DiagnosticRunner
 import com.auroranet.app.data.diagnostics.DnsTargets
+import com.auroranet.app.data.smartdns.SmartDnsBridge
 import com.auroranet.app.data.diagnostics.ProbePresets
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -95,6 +104,8 @@ data class AuroraUiState(
     val optimize: OptimizeUiState = OptimizeUiState(),
     val stability: StabilityUiState = StabilityUiState(),
     val advisor: ConnectionAdvice? = null,
+    val diagnostics: DiagnosticsUiState = DiagnosticsUiState(),
+    val smartDns: SmartDnsUiState = SmartDnsUiState(),
     val probeUsage: ProbeUsage = ProbeUsage(),
     val dnsCache: DnsCacheStats? = null,
 ) {
@@ -114,13 +125,29 @@ class AuroraViewModel(private val locator: ServiceLocator) : ViewModel() {
     private var stabilityFingerprint: NetworkFingerprint? = null
     private var stabilityChanges = 0
     private var lastNetworkRecordAt = 0L
+    private var diagnosticsJob: Job? = null
+    private var smartDnsStartJob: Job? = null
+    private var dropTracker = ConnectionDropTracker()
 
     init {
         viewModelScope.launch {
             locator.connectivity.observe().collect { snapshot ->
-                _state.update { it.copy(network = snapshot) }
+                if (_state.value.stability.running) {
+                    dropTracker = dropTracker.update(snapshot.connected, System.currentTimeMillis())
+                }
+                _state.update {
+                    it.copy(
+                        network = snapshot,
+                        stability = if (it.stability.running) {
+                            it.stability.copy(drops = dropTracker.drops)
+                        } else {
+                            it.stability
+                        },
+                    )
+                }
                 recomputeInsights()
                 refreshAdvisor()
+                refreshSmartDns()
             }
         }
         viewModelScope.launch {
@@ -144,6 +171,26 @@ class AuroraViewModel(private val locator: ServiceLocator) : ViewModel() {
         viewModelScope.launch {
             locator.probeUsage.usage.collect { usage ->
                 _state.update { it.copy(probeUsage = usage) }
+            }
+        }
+        viewModelScope.launch {
+            SmartDnsBridge.state.collect { runtime ->
+                _state.update { current ->
+                    current.copy(
+                        smartDns = current.smartDns.copy(
+                            connection = runtime.connection,
+                            selectedHost = runtime.host ?: current.smartDns.selectedHost,
+                            error = runtime.error,
+                            connectedSinceMillis = runtime.connectedSinceMillis,
+                            queries = runtime.queries,
+                            failures = runtime.failures,
+                            upstreamHealthy = runtime.upstreamHealthy,
+                            networkAvailable = runtime.networkAvailable,
+                            starting = runtime.connection == SmartDnsConnection.PREPARING ||
+                                runtime.connection == SmartDnsConnection.CONNECTING,
+                        ),
+                    )
+                }
             }
         }
     }
@@ -373,6 +420,241 @@ class AuroraViewModel(private val locator: ServiceLocator) : ViewModel() {
     }
 
 
+
+    // ---------- Health report and Smart DNS ----------
+
+    fun runDiagnostics() {
+        val current = _state.value
+        if (current.diagnostics.running) return
+        val network = locator.connectivity.snapshot()
+        val signal = locator.signal.snapshot()
+        val probes = current.optimize.context?.resolverProbes.orEmpty()
+        val stability = current.stability.assessment
+        val speed = current.speed
+        val throughputMbps = speed?.download?.bitsPerSecond?.div(1_000_000.0)
+            ?.takeIf {
+                network?.connected == true &&
+                    speed.transport == network.transport &&
+                    System.currentTimeMillis() - speed.timestampMillis in 0..SPEED_REUSE_MILLIS
+            }
+        _state.update {
+            it.copy(
+                diagnostics = it.diagnostics.copy(
+                    running = true,
+                    stage = if (network?.connected == true) DiagnosticStage.LATENCY else DiagnosticStage.ANALYZING,
+                    message = null,
+                ),
+            )
+        }
+        diagnosticsJob = viewModelScope.launch {
+            try {
+                val report = locator.diagnostics.run(
+                    network = network,
+                    signal = signal,
+                    resolverProbes = probes,
+                    stability = stability,
+                    drops = dropTracker.drops,
+                    throughputMbps = throughputMbps,
+                ) { stage ->
+                    _state.update { state ->
+                        state.copy(
+                            diagnostics = state.diagnostics.copy(
+                                stage = when (stage) {
+                                    DiagnosticRunner.Stage.LATENCY -> DiagnosticStage.LATENCY
+                                    DiagnosticRunner.Stage.DNS -> DiagnosticStage.DNS
+                                    DiagnosticRunner.Stage.ANALYZING -> DiagnosticStage.ANALYZING
+                                },
+                            ),
+                        )
+                    }
+                }
+                _state.update {
+                    it.copy(
+                        diagnostics = it.diagnostics.copy(
+                            report = report,
+                            running = false,
+                            stage = null,
+                            ranAtMillis = report.generatedAtMillis,
+                        ),
+                    )
+                }
+                if (current.settings.keepHistory) locator.history.append(diagnosticRecord(report))
+            } catch (e: CancellationException) {
+                _state.update { it.copy(diagnostics = it.diagnostics.copy(running = false, stage = null)) }
+                throw e
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        diagnostics = it.diagnostics.copy(
+                            running = false,
+                            stage = null,
+                            message = UiMessage.ERROR_GENERIC,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    fun cancelDiagnostics() {
+        diagnosticsJob?.cancel()
+        diagnosticsJob = null
+        _state.update { it.copy(diagnostics = it.diagnostics.copy(running = false, stage = null)) }
+    }
+
+    fun consumeDiagnosticsMessage() {
+        _state.update { it.copy(diagnostics = it.diagnostics.copy(message = null)) }
+    }
+
+    private fun diagnosticRecord(report: NetworkDiagnosticReport): HistoryRecord {
+        val metrics = buildMap {
+            report.score.score?.let { put(HistoryMetricKeys.STABILITY_SCORE, it.toDouble()) }
+            report.loss.fraction?.let { put(HistoryMetricKeys.PROBE_LOSS, it) }
+            report.gaming.latencyMillis?.let { put(HistoryMetricKeys.MEDIAN_MS, it) }
+            report.gaming.jitterMillis?.let { put(HistoryMetricKeys.JITTER_MS, it) }
+        }
+        val tags = buildMap {
+            report.network?.transport?.let { put(HistoryTagKeys.TRANSPORT, it.name) }
+            report.primaryCause?.let {
+                put(HistoryTagKeys.BOTTLENECK, it.cause.name)
+                put(HistoryTagKeys.CONFIDENCE, it.confidence.name)
+            }
+        }
+        return HistoryRecord(
+            id = UUID.randomUUID().toString(),
+            timestampMillis = report.generatedAtMillis,
+            kind = HistoryKind.DIAGNOSTIC,
+            metrics = metrics,
+            tags = tags,
+        )
+    }
+
+    fun refreshSmartDns() {
+        _state.update { state ->
+            val options = SmartDnsEligibility.options(state.optimize.context?.resolverProbes.orEmpty())
+            val preferred = state.smartDns.selectedHost
+                ?: state.settings.smartDnsHost.takeIf { it.isNotBlank() }
+            val selected = preferred?.takeIf { host -> options.any { it.host == host } }
+                ?: options.firstOrNull()?.host
+                ?: preferred?.takeIf { state.smartDns.active }
+            val option = options.firstOrNull { it.host == selected }
+            val blocker = if (state.smartDns.active) {
+                null
+            } else {
+                SmartDnsEligibility.blocker(state.network, option, ownConnectionActive = false)
+            }
+            state.copy(
+                smartDns = state.smartDns.copy(
+                    options = options,
+                    selectedHost = selected,
+                    blocker = blocker,
+                ),
+            )
+        }
+    }
+
+    fun selectSmartDnsResolver(host: String) {
+        val target = _state.value.smartDns.options.firstOrNull { it.host == host } ?: return
+        if (_state.value.smartDns.active) return
+        _state.update {
+            it.copy(
+                smartDns = it.smartDns.copy(
+                    selectedHost = target.host,
+                    blocker = null,
+                    error = null,
+                ),
+            )
+        }
+        viewModelScope.launch {
+            locator.settings.update { it.copy(smartDnsHost = target.host) }
+        }
+        refreshSmartDns()
+    }
+
+    fun smartDnsConsentIntent(): Intent? = runCatching { locator.smartDns.consentIntent() }.getOrNull()
+
+    fun onSmartDnsConsentResult(granted: Boolean) {
+        if (granted) {
+            startSmartDns()
+        } else {
+            _state.update {
+                it.copy(
+                    smartDns = it.smartDns.copy(
+                        starting = false,
+                        error = SmartDnsError.PERMISSION_DENIED,
+                    ),
+                )
+            }
+        }
+    }
+
+    fun startSmartDns() {
+        val current = _state.value
+        if (current.smartDns.active || current.smartDns.starting) return
+        val option = current.smartDns.selected
+        if (option == null) {
+            _state.update { it.copy(smartDns = it.smartDns.copy(blocker = SmartDnsBlocker.NO_RESOLVER)) }
+            return
+        }
+        val blocker = SmartDnsEligibility.blocker(current.network, option, ownConnectionActive = false)
+        if (blocker != null) {
+            _state.update {
+                it.copy(smartDns = it.smartDns.copy(blocker = blocker, error = null))
+            }
+            return
+        }
+        _state.update {
+            it.copy(
+                smartDns = it.smartDns.copy(
+                    starting = true,
+                    blocker = null,
+                    error = null,
+                    message = null,
+                ),
+            )
+        }
+        smartDnsStartJob?.cancel()
+        smartDnsStartJob = viewModelScope.launch {
+            val addresses = runCatching { locator.smartDns.resolveAddresses(option.host) }
+                .getOrElse { emptyList() }
+            if (!_state.value.smartDns.starting) return@launch
+            if (addresses.isEmpty()) {
+                _state.update {
+                    it.copy(
+                        smartDns = it.smartDns.copy(
+                            starting = false,
+                            error = SmartDnsError.RESOLVER_UNRESOLVED,
+                        ),
+                    )
+                }
+                return@launch
+            }
+            try {
+                locator.smartDns.start(option.host, option.providerId, addresses)
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        smartDns = it.smartDns.copy(
+                            starting = false,
+                            error = SmartDnsError.BUILD_FAILED,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    fun stopSmartDns() {
+        smartDnsStartJob?.cancel()
+        smartDnsStartJob = null
+        runCatching { locator.smartDns.stop() }
+        _state.update { it.copy(smartDns = it.smartDns.copy(starting = false)) }
+    }
+
+    fun consumeSmartDnsMessage() {
+        _state.update { it.copy(smartDns = it.smartDns.copy(message = null)) }
+    }
+
     // ---------- Optimizer ----------
 
     /**
@@ -455,6 +737,7 @@ class AuroraViewModel(private val locator: ServiceLocator) : ViewModel() {
                     )
                 }
                 refreshAdvisor()
+                refreshSmartDns()
             } catch (e: CancellationException) {
                 _state.update { it.copy(optimize = it.optimize.copy(phase = OptimizePhase.IDLE, step = null)) }
                 throw e
@@ -631,6 +914,7 @@ class AuroraViewModel(private val locator: ServiceLocator) : ViewModel() {
         val timeout = ProbeTimeoutPolicy.timeoutMillis(current.latency?.summary?.medianMillis)
         val dataSaverEnabled = locator.systemNetwork.dataSaver() == DataSaverState.ENABLED
         stabilityFingerprint = NetworkFingerprint.of(locator.connectivity.snapshot())
+        dropTracker = ConnectionDropTracker()
         _state.update {
             it.copy(
                 stability = StabilityUiState(
@@ -823,6 +1107,7 @@ class AuroraViewModel(private val locator: ServiceLocator) : ViewModel() {
         const val OPTIMIZER_DNS_HOSTS = 2
         const val STABILITY_INTERVAL_MS = 3_000L
         const val STABILITY_SAMPLES = 20
+        const val SPEED_REUSE_MILLIS = 15 * 60_000L
     }
 
     private fun AuroraUiState.toInsightInput() = InsightInput(

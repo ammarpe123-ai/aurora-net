@@ -1,6 +1,7 @@
 package com.auroranet.app.data.telephony
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
@@ -84,6 +85,7 @@ class SignalRepository(private val context: Context) {
         }
     }
 
+    @SuppressLint("MissingPermission") // gated fields check permission; ungated calls degrade to null
     private fun readSnapshot(): SignalSnapshot {
         val now = System.currentTimeMillis()
         val tm = telephonyManager

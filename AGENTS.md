@@ -10,9 +10,13 @@ Kotlin + Compose, one module (`:app`), package `com.auroranet.app`. The primary 
 
 ## Hard rules
 
-- **Never add `VpnService`, a VPN tunnel, a proxy, or anything that competes for Android's single VPN
-  slot.** The app must coexist with third-party VPNs by staying out of that slot, and must never
-  disable, bypass or route around the user's VPN.
+- **No general-purpose VPN, tunnel, proxy, packet capture or route change.** The one deliberate
+  exception is `data/smartdns/SmartDnsVpnService`: an opt-in, DNS-only `VpnService`. It adds host
+  routes for exactly two virtual resolver addresses, has **no default route**, forwards only UDP/TCP
+  DNS to the selected resolver over TLS, and never proxies or inspects app traffic. The UI calls it
+  "Smart DNS Connect" and states "DNS only". If another VPN is active, Connect is blocked; the app
+  must never disable, bypass or route around that VPN. Any second `VpnService`, `NetworkAgent`, packet
+  capture or route change is still forbidden.
 - **Never write system settings.** `Settings.Global` reads are fine; writes need
   `WRITE_SECURE_SETTINGS`, which a sideloaded app does not have. Optimizations are *guided*: open the
   exact screen, read the value back, then verify by measurement.
@@ -29,7 +33,7 @@ Kotlin + Compose, one module (`:app`), package `com.auroranet.app`. The primary 
 ```bash
 export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64   # JDK 17+ works
 export ANDROID_HOME=/opt/android-sdk                  # platform 35, build-tools 35.0.0
-./gradlew :app:testDebugUnitTest                      # 235 tests
+./gradlew :app:testDebugUnitTest                      # 321 tests
 ./gradlew :app:assembleDebug      # -> app/build/outputs/apk/debug/app-debug.apk
 ```
 
@@ -38,10 +42,12 @@ export ANDROID_HOME=/opt/android-sdk                  # platform 35, build-tools
 ## Layout
 
 ```
-core/model, core/metrics, core/rules, core/validation, core/optimizer   pure Kotlin, JVM-tested
-data/connectivity, data/telephony, data/diagnostics, data/optimizer, data/local   Android adapters
+core/model, core/metrics, core/rules, core/validation, core/optimizer,
+core/diagnostics, core/smartdns                                        pure Kotlin, JVM-tested
+data/connectivity, data/telephony, data/diagnostics, data/optimizer, data/local,
+data/smartdns                                                          Android adapters
 ui/theme, ui/components, ui/screens, ui/navigation, ui/AuroraViewModel.kt, ui/OptimizerUiState.kt,
-ui/StabilityUiState.kt, ui/UiText.kt
+ui/StabilityUiState.kt, ui/DiagnosticsUiState.kt, ui/SmartDnsUiState.kt, ui/UiText.kt
 res/values/strings.xml + res/values-fa/strings.xml      keep both in sync (app_name untranslated)
 ```
 
@@ -57,8 +63,24 @@ res/values/strings.xml + res/values-fa/strings.xml      keep both in sync (app_n
   explicit evidence, and the advice it justifies.
 - `core/rules/ConnectionAdvisor.kt` — honest link description + manual comparison advice.
 - `data/diagnostics/StabilityMonitorRunner.kt` — foreground-only sampling loop (1 TCP handshake/tick).
-- `ui/screens/StabilityScreen.kt`, `ui/screens/AdvisorScreen.kt` — the two new screens; both are in the
-  dashboard, not the bottom bar.
+- `ui/screens/StabilityScreen.kt`, `ui/screens/AdvisorScreen.kt` — the two new 2.0 screens; both are in
+  the dashboard, not the bottom bar.
+
+3.0 additions:
+
+- `core/diagnostics/DiagnosticEngine.kt` — pure bottleneck rules, probe-loss estimate, notes and limits.
+- `core/diagnostics/CompositeScore.kt` — weighted 0–100 score with renormalised weights; null below the
+  evidence floor.
+- `core/diagnostics/DiagnosticProfiles.kt` — gaming/streaming estimates from the same measurements.
+- `core/diagnostics/ConnectionDropTracker.kt` — connected→disconnected transitions in one app window.
+- `core/diagnostics/ReportText.kt` — plain-text export with UI-supplied labels (no Android in core).
+- `core/smartdns/*` — `DnsMessage`, `DnsPacketCodec`, `TcpDnsRelay`, eligibility and tunnel plan.
+- `data/diagnostics/DiagnosticRunner.kt` — bounded health pass: 8 TCP/TLS probes + 2 DNS lookups.
+- `data/smartdns/DotResolverClient.kt` — persistent DoT client, SNI + hostname verification, every
+  upstream socket `protect()`ed before connect.
+- `data/smartdns/SmartDnsVpnService.kt` — the only `VpnService`; foreground notification; no default
+  route; owns UDP/TCP DNS relay. `SmartDnsBridge` is the one-process state bridge.
+- `ui/screens/HealthScreen.kt`, `ui/screens/SmartDnsScreen.kt` — dashboard screens.
 
 ## The optimizer in one paragraph
 
@@ -113,6 +135,19 @@ often blocked and a bad hostname breaks DNS for every app.
   `withTimeout`; do not wrap it in `withTimeoutOrNull` and expect the socket to stop.
 - Do not launch `MainActivity` under Robolectric: `AuroraBackground` runs an infinite animation that
   keeps the paused looper busy forever. Compose individual screens instead (see `StartupSmokeTest`).
+- `SmartDnsVpnService` must call `startForeground` before doing tunnel work and must declare
+  `android:foregroundServiceType="systemExempted"` plus `FOREGROUND_SERVICE_SYSTEM_EXEMPTED` on API
+  34+. It is one service, non-exported, protected by `BIND_VPN_SERVICE`. Do not add another.
+- Lint's `ForegroundServicePermission` check only knows the exact-alarm criterion for `systemExempted`.
+  Android also allows VPN apps, so the manifest keeps a scoped `tools:ignore` with an XML comment.
+  Do not "fix" it by adding `SCHEDULE_EXACT_ALARM`/`USE_EXACT_ALARM`; the app does not need them.
+- The DNS-only tunnel is built with host routes for `10.111.222.1/32` and
+  `fd00:1111:2222::1/128`; **never** add a default route, `addDisallowedApplication` tricks, or route
+  other traffic. `SmartDnsEligibility` blocks Connect when another VPN is present.
+- `DotResolverClient` bootstraps the resolver IP before the tunnel exists and calls `protect(socket)`
+  before connecting; without that, the upstream query would loop back into the tunnel.
+- Android Private DNS set to a hostname can bypass the virtual resolver over its own DoT path. The UI
+  documents this and never writes the setting.
 
 ## Verification before committing
 
@@ -120,11 +155,16 @@ often blocked and a bad hostname breaks DNS for every app.
 ./gradlew :app:testDebugUnitTest :app:assembleDebug
 aapt2 dump badging app/build/outputs/apk/debug/app-debug.apk | grep -E "package:|uses-permission"
 aapt2 dump xmltree --file AndroidManifest.xml app/build/outputs/apk/debug/app-debug.apk | grep -i service
-grep -rn "Settings.Global.put\|VpnService\|startActivityForResult" app/src/main || echo "clean"
+grep -rn "Settings.Global.put\|startActivityForResult" app/src/main || echo "clean"
 ```
 
-The service command must print nothing. The `Settings.Global.put` grep must print nothing either: the
-app reads settings and opens screens, it never writes them.
+The service command must print exactly one service, `SmartDnsVpnService` (DNS-only, non-exported,
+`BIND_VPN_SERVICE`, `systemExempted`). The `Settings.Global.put` grep must print nothing: the app reads
+settings and opens screens, it never writes them. Use
+`grep -rn "VpnService" app/src/main` to confirm the only implementation is that file; any other hit is a
+review failure.
 
 Probe cost accounting lives in `ProbeBudget`/`ProbeUsageRepository`; if you add a new probe path, feed
-its measured bytes into `locator.probeUsage.record(...)` or the budget silently under-counts.
+its measured bytes into `locator.probeUsage.record(...)` or document why Android exposes no such count.
+The health pass reuses `LatencyProbe`/`DnsBenchmark`, which expose no byte count; that bounded pass is
+documented as not added. Smart DNS forwarded DNS is user traffic, not a probe, and is never counted.

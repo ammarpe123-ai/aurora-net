@@ -3,6 +3,22 @@ package com.auroranet.app.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.auroranet.app.R
+import com.auroranet.app.core.diagnostics.BottleneckCause
+import com.auroranet.app.core.diagnostics.BufferRisk
+import com.auroranet.app.core.diagnostics.Confidence
+import com.auroranet.app.core.diagnostics.DiagnosticEvidence
+import com.auroranet.app.core.diagnostics.DiagnosticLimit
+import com.auroranet.app.core.diagnostics.DiagnosticNote
+import com.auroranet.app.core.diagnostics.EvidenceKind
+import com.auroranet.app.core.diagnostics.EvidenceUnit
+import com.auroranet.app.core.diagnostics.RealtimeSuitability
+import com.auroranet.app.core.diagnostics.SafeAction
+import com.auroranet.app.core.diagnostics.ScoreInput
+import com.auroranet.app.core.diagnostics.StabilityGrade
+import com.auroranet.app.core.diagnostics.StreamingQuality
+import com.auroranet.app.core.smartdns.SmartDnsBlocker
+import com.auroranet.app.core.smartdns.SmartDnsConnection
+import com.auroranet.app.core.smartdns.SmartDnsError
 import com.auroranet.app.core.model.ConnectionStatus
 import com.auroranet.app.core.model.InsightSeverity
 import com.auroranet.app.core.model.InsightType
@@ -547,3 +563,241 @@ fun privateDnsModeLabel(mode: PrivateDnsMode, specifier: String?): String = when
 }
 
 fun isCatalogProvider(host: String?): Boolean = ResolverCatalog.byHost(host) != null
+
+
+// ---------- Diagnostics (3.0) ----------
+
+@Composable
+fun confidenceLabel(confidence: Confidence): String = stringResource(
+    when (confidence) {
+        Confidence.HIGH -> R.string.confidence_high
+        Confidence.MEDIUM -> R.string.confidence_medium
+        Confidence.LOW -> R.string.confidence_low
+    },
+)
+
+@Composable
+fun bottleneckCauseLabel(cause: BottleneckCause): String = stringResource(
+    when (cause) {
+        BottleneckCause.OFFLINE -> R.string.diag_cause_offline
+        BottleneckCause.CAPTIVE_PORTAL_OR_FILTERED -> R.string.diag_cause_captive_portal
+        BottleneckCause.CONNECTION_DROPS -> R.string.diag_cause_connection_drops
+        BottleneckCause.PROBE_LOSS -> R.string.diag_cause_probe_loss
+        BottleneckCause.DNS -> R.string.diag_cause_dns
+        BottleneckCause.SIGNAL -> R.string.diag_cause_signal
+        BottleneckCause.JITTER -> R.string.diag_cause_jitter
+        BottleneckCause.LATENCY -> R.string.diag_cause_latency
+        BottleneckCause.THROUGHPUT -> R.string.diag_cause_throughput
+        BottleneckCause.NONE -> R.string.diag_cause_none
+    },
+)
+
+@Composable
+fun bottleneckCauseBody(cause: BottleneckCause): String = stringResource(
+    when (cause) {
+        BottleneckCause.OFFLINE -> R.string.diag_body_offline
+        BottleneckCause.CAPTIVE_PORTAL_OR_FILTERED -> R.string.diag_body_captive_portal
+        BottleneckCause.CONNECTION_DROPS -> R.string.diag_body_connection_drops
+        BottleneckCause.PROBE_LOSS -> R.string.diag_body_probe_loss
+        BottleneckCause.DNS -> R.string.diag_body_dns
+        BottleneckCause.SIGNAL -> R.string.diag_body_signal
+        BottleneckCause.JITTER -> R.string.diag_body_jitter
+        BottleneckCause.LATENCY -> R.string.diag_body_latency
+        BottleneckCause.THROUGHPUT -> R.string.diag_body_throughput
+        BottleneckCause.NONE -> R.string.diag_body_none
+    },
+)
+
+/** Localizes the machine-readable bottleneck tag stored in history. */
+@Composable
+fun diagnosticCauseLabel(tag: String?): String {
+    val cause = tag?.let { runCatching { BottleneckCause.valueOf(it) }.getOrNull() }
+    return cause?.let { bottleneckCauseLabel(it) } ?: "—"
+}
+
+@Composable
+fun scoreInputLabel(input: ScoreInput): String = stringResource(
+    when (input) {
+        ScoreInput.LATENCY -> R.string.score_input_latency
+        ScoreInput.JITTER -> R.string.score_input_jitter
+        ScoreInput.PROBE_LOSS -> R.string.score_input_probe_loss
+        ScoreInput.DNS -> R.string.score_input_dns
+        ScoreInput.SIGNAL -> R.string.score_input_signal
+    },
+)
+
+@Composable
+fun stabilityGradeLabel(grade: StabilityGrade?): String = when (grade) {
+    StabilityGrade.EXCELLENT -> stringResource(R.string.grade_excellent)
+    StabilityGrade.GOOD -> stringResource(R.string.grade_good)
+    StabilityGrade.FAIR -> stringResource(R.string.grade_fair)
+    StabilityGrade.POOR -> stringResource(R.string.grade_poor)
+    null -> stringResource(R.string.value_unavailable)
+}
+
+@Composable
+fun evidenceKindLabel(kind: EvidenceKind): String = stringResource(
+    when (kind) {
+        EvidenceKind.NO_CONNECTION -> R.string.evidence_no_connection
+        EvidenceKind.NOT_VALIDATED -> R.string.evidence_not_validated
+        EvidenceKind.DNS_MEDIAN -> R.string.evidence_dns_median
+        EvidenceKind.DNS_FAILURE_RATE -> R.string.evidence_dns_failure
+        EvidenceKind.LATENCY_MEDIAN -> R.string.evidence_latency_median
+        EvidenceKind.JITTER -> R.string.evidence_jitter
+        EvidenceKind.PROBE_FAILURE_RATE -> R.string.evidence_probe_failure
+        EvidenceKind.SIGNAL_STRENGTH -> R.string.evidence_signal
+        EvidenceKind.THROUGHPUT -> R.string.evidence_throughput
+        EvidenceKind.NETWORK_DROPS -> R.string.evidence_drops
+        EvidenceKind.SAMPLE_COUNT -> R.string.evidence_sample_count
+        EvidenceKind.RESOLVER_NOT_VALIDATED -> R.string.evidence_resolver_not_validated
+    },
+)
+
+@Composable
+fun evidenceValueText(evidence: DiagnosticEvidence): String {
+    val unit = when (evidence.unit) {
+        EvidenceUnit.MS -> stringResource(R.string.unit_ms)
+        EvidenceUnit.PERCENT -> stringResource(R.string.unit_percent)
+        EvidenceUnit.DBM -> stringResource(R.string.unit_dbm)
+        EvidenceUnit.MBPS -> stringResource(R.string.unit_mbps)
+        EvidenceUnit.COUNT -> ""
+    }
+    val measured = formatDecimal(evidence.measured, 0)
+    val threshold = evidence.threshold
+    return if (threshold == null) {
+        if (unit.isBlank()) measured else "$measured $unit"
+    } else {
+        stringResource(
+            R.string.health_evidence_line,
+            measured,
+            unit,
+            formatDecimal(threshold, 0),
+        )
+    }
+}
+
+@Composable
+fun realtimeSuitabilityLabel(suitability: RealtimeSuitability): String = stringResource(
+    when (suitability) {
+        RealtimeSuitability.GOOD -> R.string.gaming_good
+        RealtimeSuitability.PLAYABLE -> R.string.gaming_playable
+        RealtimeSuitability.POOR -> R.string.gaming_poor
+        RealtimeSuitability.UNKNOWN -> R.string.gaming_unknown
+    },
+)
+
+@Composable
+fun streamingQualityLabel(quality: StreamingQuality): String = stringResource(
+    when (quality) {
+        StreamingQuality.BELOW_SD -> R.string.stream_below_sd
+        StreamingQuality.SD -> R.string.stream_sd
+        StreamingQuality.HD -> R.string.stream_hd
+        StreamingQuality.FHD -> R.string.stream_fhd
+        StreamingQuality.UHD -> R.string.stream_uhd
+        StreamingQuality.UNKNOWN -> R.string.stream_unknown
+    },
+)
+
+@Composable
+fun bufferRiskLabel(risk: BufferRisk): String = stringResource(
+    when (risk) {
+        BufferRisk.LOW -> R.string.buffer_low
+        BufferRisk.MEDIUM -> R.string.buffer_medium
+        BufferRisk.HIGH -> R.string.buffer_high
+        BufferRisk.UNKNOWN -> R.string.buffer_unknown
+    },
+)
+
+@Composable
+fun diagnosticLimitText(limit: DiagnosticLimit): String = stringResource(
+    when (limit) {
+        DiagnosticLimit.NO_ICMP_PACKET_LOSS -> R.string.diag_limit_no_icmp
+        DiagnosticLimit.PROBE_LOSS_NOT_DEFINITIVE -> R.string.diag_limit_probe_loss
+        DiagnosticLimit.NO_PING_CONTROL -> R.string.diag_limit_no_ping_control
+        DiagnosticLimit.NO_STREAMING_INTERCEPTION -> R.string.diag_limit_no_streaming_interception
+        DiagnosticLimit.NO_RADIO_CONTROL -> R.string.diag_limit_no_radio_control
+        DiagnosticLimit.NO_LATENCY_CONTROL -> R.string.diag_limit_no_latency_control
+        DiagnosticLimit.NO_WIFI_DETAIL -> R.string.diag_limit_no_wifi_detail
+        DiagnosticLimit.VPN_PATH_MEASURED -> R.string.diag_limit_vpn_path
+        DiagnosticLimit.NO_INVENTED_VALUES -> R.string.diag_limit_no_invented
+        DiagnosticLimit.SPEED_ENDPOINT_REQUIRED -> R.string.diag_limit_speed_endpoint
+    },
+)
+
+@Composable
+fun diagnosticNoteText(note: DiagnosticNote): String = stringResource(
+    when (note) {
+        DiagnosticNote.LATENCY_NOT_MEASURED -> R.string.diag_note_latency_not_measured
+        DiagnosticNote.DNS_NOT_MEASURED -> R.string.diag_note_dns_not_measured
+        DiagnosticNote.SIGNAL_UNAVAILABLE -> R.string.diag_note_signal_unavailable
+        DiagnosticNote.STABILITY_NOT_MEASURED -> R.string.diag_note_stability_not_measured
+        DiagnosticNote.THROUGHPUT_NOT_MEASURED -> R.string.diag_note_throughput_not_measured
+        DiagnosticNote.RESOLVERS_NOT_MEASURED -> R.string.diag_note_resolvers_not_measured
+        DiagnosticNote.RESOLVERS_NOT_VALIDATED -> R.string.diag_note_resolvers_not_validated
+        DiagnosticNote.VPN_ACTIVE -> R.string.diag_note_vpn_active
+        DiagnosticNote.METERED_LINK -> R.string.diag_note_metered
+        DiagnosticNote.WIFI_LINK -> R.string.diag_note_wifi
+        DiagnosticNote.CELLULAR_LINK -> R.string.diag_note_cellular
+        DiagnosticNote.DROPS_OBSERVED -> R.string.diag_note_drops
+    },
+)
+
+@Composable
+fun safeActionLabel(action: SafeAction): String = stringResource(
+    when (action) {
+        SafeAction.NONE -> R.string.diag_action_none
+        SafeAction.RE_MEASURE -> R.string.health_run
+        SafeAction.OPEN_OPTIMIZER -> R.string.health_open_optimizer
+        SafeAction.OPEN_STABILITY -> R.string.health_open_stability
+        SafeAction.OPEN_SPEED_TEST -> R.string.health_open_speed
+        SafeAction.ALLOW_SIGNAL_PERMISSION -> R.string.permission_grant
+    },
+)
+
+
+@Composable
+fun smartDnsStateLabel(connection: SmartDnsConnection): String = stringResource(
+    when (connection) {
+        SmartDnsConnection.IDLE -> R.string.smart_dns_state_idle
+        SmartDnsConnection.PREPARING -> R.string.smart_dns_state_preparing
+        SmartDnsConnection.CONNECTING -> R.string.smart_dns_state_connecting
+        SmartDnsConnection.CONNECTED -> R.string.smart_dns_state_connected
+        SmartDnsConnection.RECONNECTING -> R.string.smart_dns_state_reconnecting
+        SmartDnsConnection.ERROR -> R.string.smart_dns_state_error
+        SmartDnsConnection.STOPPED -> R.string.smart_dns_state_stopped
+    },
+)
+
+@Composable
+fun smartDnsErrorText(error: SmartDnsError): String = stringResource(
+    when (error) {
+        SmartDnsError.PERMISSION_DENIED -> R.string.smart_dns_error_permission_denied
+        SmartDnsError.RESOLVER_UNRESOLVED -> R.string.smart_dns_error_resolver_unresolved
+        SmartDnsError.BUILD_FAILED -> R.string.smart_dns_error_build_failed
+        SmartDnsError.TLS_FAILED -> R.string.smart_dns_error_tls_failed
+        SmartDnsError.NETWORK_LOST -> R.string.smart_dns_error_network_lost
+        SmartDnsError.UNSUPPORTED -> R.string.smart_dns_error_unsupported
+        SmartDnsError.OTHER_VPN -> R.string.smart_dns_error_other_vpn
+        SmartDnsError.REVOKED -> R.string.smart_dns_error_revoked
+        SmartDnsError.UPSTREAM_UNREACHABLE -> R.string.smart_dns_upstream_failing
+        SmartDnsError.UNKNOWN -> R.string.smart_dns_error_unknown
+    },
+)
+
+@Composable
+fun smartDnsBlockerText(blocker: SmartDnsBlocker): String = stringResource(
+    when (blocker) {
+        SmartDnsBlocker.NO_RESOLVER -> R.string.smart_dns_no_validated
+        SmartDnsBlocker.NO_NETWORK -> R.string.smart_dns_no_network
+        SmartDnsBlocker.OTHER_VPN -> R.string.smart_dns_other_vpn
+    },
+)
+
+@Composable
+fun diagnosticStageLabel(stage: DiagnosticStage): String = stringResource(
+    when (stage) {
+        DiagnosticStage.LATENCY -> R.string.health_stage_latency
+        DiagnosticStage.DNS -> R.string.health_stage_dns
+        DiagnosticStage.ANALYZING -> R.string.health_stage_analyzing
+    },
+)

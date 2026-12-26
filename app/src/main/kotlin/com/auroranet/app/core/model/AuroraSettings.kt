@@ -15,6 +15,8 @@ data class AuroraSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val keepHistory: Boolean = true,
     val onboardingSeen: Boolean = false,
+    /** Last resolver the user picked for Smart DNS; re-validated against fresh probes before use. */
+    val smartDnsHost: String = "",
     /** Daily ceiling for the app's own probe traffic on a metered link; 0 means no ceiling. */
     val dailyProbeBudgetMb: Int = DEFAULT_DAILY_PROBE_BUDGET_MB,
 ) {

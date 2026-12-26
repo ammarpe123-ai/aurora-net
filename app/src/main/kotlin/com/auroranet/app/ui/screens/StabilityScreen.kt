@@ -124,6 +124,10 @@ fun StabilityScreen(
                     value = stability.networkChanges.toString(),
                 )
                 KeyValueRow(
+                    label = stringResource(R.string.stability_metric_drops),
+                    value = stability.drops.toString(),
+                )
+                KeyValueRow(
                     label = stringResource(R.string.stability_trend_title),
                     value = stabilityTrendLabel(assessment?.trend ?: StabilityTrend.UNKNOWN),
                 )
@@ -152,6 +156,7 @@ fun StabilityScreen(
         }
 
         item { InfoNote(text = stringResource(R.string.stability_cost_note)) }
+        item { InfoNote(text = stringResource(R.string.stability_drop_note)) }
 
         val evidence = assessment?.evidence.orEmpty()
         item {

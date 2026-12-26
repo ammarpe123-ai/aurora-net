@@ -282,7 +282,7 @@ data class InsightInput(
     val phonePermissionGranted: Boolean,
 )
 
-enum class HistoryKind { NETWORK, LATENCY, DNS, SPEED }
+enum class HistoryKind { NETWORK, LATENCY, DNS, SPEED, DIAGNOSTIC }
 
 /**
  * History records store numbers and machine-readable tags only, never free text, so the UI can
@@ -309,6 +309,8 @@ object HistoryMetricKeys {
     const val DOWNSTREAM_KBPS = "downstream_kbps"
     const val UPSTREAM_KBPS = "upstream_kbps"
     const val SIGNAL_DBM = "signal_dbm"
+    const val STABILITY_SCORE = "stability_score"
+    const val PROBE_LOSS = "probe_loss"
 }
 
 object HistoryTagKeys {
@@ -316,4 +318,6 @@ object HistoryTagKeys {
     const val ENDPOINT = "endpoint"
     const val VPN = "vpn"
     const val STATUS = "status"
+    const val BOTTLENECK = "bottleneck"
+    const val CONFIDENCE = "confidence"
 }

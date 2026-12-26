@@ -14,6 +14,7 @@ data class StabilityUiState(
     val assessment: StabilityAssessment? = null,
     val suggestions: List<StabilitySuggestion> = emptyList(),
     val networkChanges: Int = 0,
+    val drops: Int = 0,
     val startedAtMillis: Long = 0L,
     val targetHost: String? = null,
 ) {

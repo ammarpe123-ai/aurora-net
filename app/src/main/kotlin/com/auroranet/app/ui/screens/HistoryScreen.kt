@@ -43,6 +43,7 @@ import com.auroranet.app.ui.components.Sparkline
 import com.auroranet.app.ui.components.StatusPill
 import com.auroranet.app.ui.formatDecimal
 import com.auroranet.app.ui.formatKbps
+import com.auroranet.app.ui.diagnosticCauseLabel
 import com.auroranet.app.ui.formatTimestamp
 import com.auroranet.app.ui.theme.AuroraTeal
 import com.auroranet.app.ui.transportLabel
@@ -183,6 +184,7 @@ private fun kindLabel(kind: HistoryKind): String = stringResource(
         HistoryKind.LATENCY -> R.string.history_kind_latency
         HistoryKind.DNS -> R.string.history_kind_dns
         HistoryKind.SPEED -> R.string.history_kind_speed
+        HistoryKind.DIAGNOSTIC -> R.string.history_kind_diagnostic
     },
 )
 
@@ -210,6 +212,11 @@ private fun recordSummary(record: HistoryRecord): String {
             R.string.history_summary_network,
             formatKbps(metrics[HistoryMetricKeys.DOWNSTREAM_KBPS]?.toInt()),
             formatKbps(metrics[HistoryMetricKeys.UPSTREAM_KBPS]?.toInt()),
+        )
+        HistoryKind.DIAGNOSTIC -> stringResource(
+            R.string.history_summary_diagnostic,
+            formatDecimal(metrics[HistoryMetricKeys.STABILITY_SCORE], 0),
+            diagnosticCauseLabel(record.tags[HistoryTagKeys.BOTTLENECK]),
         )
     }
 }
