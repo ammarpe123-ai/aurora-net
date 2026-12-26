@@ -324,6 +324,6 @@ object DiagnosticEngine {
 
     private fun capConfidence(confidence: Confidence, network: com.auroranet.app.core.model.NetworkSnapshot): Confidence {
         if (network.validated) return confidence
-        return maxOf(confidence, Confidence.MEDIUM)
+        return if (confidence == Confidence.HIGH) Confidence.MEDIUM else confidence
     }
 }

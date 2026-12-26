@@ -13,7 +13,7 @@ resolver addresses, forwards it over DNS-over-TLS, and routes nothing else.
 
 - Kotlin 2.0, Jetpack Compose, Material 3, minSdk 26, target/compileSdk 35 (Android 12+ tuned)
 - English + Persian (RTL)
-- 320 JVM tests (including Robolectric composition tests) plus a Compose instrumentation test
+- 321 JVM tests (including Robolectric composition tests) plus a Compose instrumentation test
 - No analytics, no accounts, no backend, no bundled speed-test server
 
 ## Start here: what "optimize" means on Android

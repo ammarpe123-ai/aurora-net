@@ -108,6 +108,22 @@ class DiagnosticEngineTest {
     }
 
     @Test
+    fun `unvalidated network caps a high-confidence symptom at medium`() {
+        val unvalidated = DiagnosticEngine.evaluate(
+            input(
+                network = network(validated = false, internetCapable = true),
+                latency = latency(attempts = 10, failures = 3),
+            ),
+        )
+        val capped = unvalidated.causes.first { it.cause == BottleneckCause.PROBE_LOSS }
+        assertEquals(Confidence.MEDIUM, capped.confidence)
+
+        val validated = DiagnosticEngine.evaluate(input(latency = latency(attempts = 10, failures = 3)))
+        val high = validated.causes.first { it.cause == BottleneckCause.PROBE_LOSS }
+        assertEquals(Confidence.HIGH, high.confidence)
+    }
+
+    @Test
     fun `unvalidated network without internet capability is low confidence`() {
         val report = DiagnosticEngine.evaluate(
             input(network = network(validated = false, internetCapable = false)),

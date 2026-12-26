@@ -33,7 +33,7 @@ Kotlin + Compose, one module (`:app`), package `com.auroranet.app`. The primary 
 ```bash
 export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64   # JDK 17+ works
 export ANDROID_HOME=/opt/android-sdk                  # platform 35, build-tools 35.0.0
-./gradlew :app:testDebugUnitTest                      # 320 tests
+./gradlew :app:testDebugUnitTest                      # 321 tests
 ./gradlew :app:assembleDebug      # -> app/build/outputs/apk/debug/app-debug.apk
 ```
 

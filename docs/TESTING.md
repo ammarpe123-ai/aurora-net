@@ -4,7 +4,7 @@
 
 ### JVM unit tests — `./gradlew testDebugUnitTest`
 
-320 tests in the debug variant, no device required. They cover the parts where a wrong number or a
+321 tests in the debug variant, no device required. They cover the parts where a wrong number or a
 wrong claim would mislead the user.
 
 | File | Covers |
