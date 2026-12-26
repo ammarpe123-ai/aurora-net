@@ -326,16 +326,32 @@ flowchart LR
     BRIDGE --> VM[AuroraViewModel] --> UI
 ```
 
-- `SmartDnsEligibility` only offers resolvers that passed the 2.0 repeated DoT validation on this
-  network. No validated resolver, no network, or another VPN active → Connect is blocked with a reason.
-- `SmartDnsController` resolves the chosen hostname to up to four literal addresses **before** the
-  tunnel starts, so the service never needs DNS to reach its own upstream.
+- `SmartDnsEligibility` only offers resolvers that passed the repeated DoT validation on this network.
+  No validated resolver, no network, or another VPN active → Connect is blocked with a reason.
+- `ResolverCatalog` is the single source of provider metadata: two published IPv4 bootstrap endpoints,
+  the DoT hostname (and any documented alias), and a factual privacy/filtering profile. Only DoT is
+  used; no plaintext UDP is ever sent to a provider address.
+- `AdaptiveResolverSelector` picks a provider from measured evidence. It needs at least two attempts
+  and a 0.66 success rate, switches only when the new provider beats the current one by 20 ms or 15 %
+  (whichever is larger), waits 2 minutes between automatic switches, ignores stale measurements, and
+  falls back to the best measured provider when the current one stops answering. Manual choice always
+  wins while that provider still answers.
+- `SmartDnsUpstream` maps the chosen provider to its own hostname and bootstrap IPs, and refuses a
+  provider/host mismatch, so the tunnel cannot be pointed at the wrong certificate.
+- `SmartDnsController` uses the catalog bootstrap addresses (or resolves a custom hostname) **before**
+  the tunnel starts, so the service never needs DNS to reach its own upstream.
 - The builder adds `10.111.222.1/32` and `fd00:1111:2222::1/128`, their DNS servers, and nothing else.
   There is no `0.0.0.0/0`, no `::/0`, no per-app exclusion and no other route.
 - UDP DNS is capped at 16 concurrent queries; responses above 1,400 bytes become a truncated reply so
   the client retries TCP. TCP DNS uses a bounded flow table (8), length-prefixed frames and idle expiry.
-- Upstream sockets are `protect()`ed before connect, so DoT does not re-enter the tunnel. TLS uses the
-  platform trust manager, SNI and explicit hostname verification; no trust-all path exists.
+- Upstream sockets are **bound first, then `protect()`ed, then connected**, and TLS is layered over the
+  protected socket. `protect()` reads the socket's file descriptor, which does not exist on an
+  unconnected socket; binding first is what makes the protection reliable. DoT therefore does not
+  re-enter the tunnel. TLS uses the platform trust manager, SNI and `HostnameMatcher` against the
+  certificate's subjectAltName; no trust-all path exists.
+- After the TLS handshake the service sends one real DNS query (`DotResolverClient.selfTest`). It only
+  publishes `CONNECTED` when that query returns an answer, so "Connected" means resolution works, not
+  merely that a handshake completed.
 - The foreground notification is mandatory and has a Disconnect action. `onRevoke` (user or system
   revoking the VPN) publishes `REVOKED`, tears the tunnel down and never re-establishes silently.
 - The service never calls `setUnderlyingNetworks`, never disables another VPN, and has no

@@ -82,6 +82,29 @@ res/values/strings.xml + res/values-fa/strings.xml      keep both in sync (app_n
   route; owns UDP/TCP DNS relay. `SmartDnsBridge` is the one-process state bridge.
 - `ui/screens/HealthScreen.kt`, `ui/screens/SmartDnsScreen.kt` — dashboard screens.
 
+Multi-provider Smart DNS (added on `aurora-net-3-multiprovider-dns`):
+
+- `core/optimizer/ResolverCatalog.kt` — five DoT providers (Google, Cloudflare, Quad9, AdGuard,
+  OpenDNS) with two published IPv4 bootstrap endpoints each, the DoT hostname, any documented alias
+  and a factual privacy/filtering profile. `candidates` is DoT-only; `bootstrapAddresses` on
+  `ResolverCandidate` feeds both the probe and the tunnel. Never add a provider without a working DoT
+  endpoint: the tunnel has no plaintext path.
+- `core/smartdns/ResolverSelection.kt` — `AdaptiveResolverSelector` with `ResolverSelectionPolicy`
+  (2 attempts, 0.66 success, 20 ms/15 % hysteresis, 2 min cooldown, 3 min staleness). Manual mode
+  wins while the chosen provider answers; otherwise it falls back to the best measured provider.
+  Persisted auto state lives in `AuroraSettings.smartDnsAuto*`.
+- `core/smartdns/SmartDnsUpstream.kt` — maps provider→host/bootstrap and rejects a provider/host
+  mismatch so the tunnel cannot be pointed at another provider's certificate.
+- `core/validation/HostnameMatcher.kt` — SAN-based hostname verification (DNS + IP SANs, RFC 6125
+  wildcards). Do **not** use `HttpsURLConnection.getDefaultHostnameVerifier()`: on the JVM it rejects
+  every name, so probe and tunnel would disagree. The handshake still validates chain trust.
+- **Pitfall (Android 12 "Smart DNS does not connect"):** `VpnService.protect(Socket)` reads the
+  socket's file descriptor, and an unconnected `Socket`/`SSLSocket` has no valid descriptor. The
+  client must `bind()` the raw socket first, then `protect()`, then `connect()`, then layer TLS with
+  `SSLSocketFactory.createSocket(raw, host, 853, true)`. `DotResolverClientTest` pins this order.
+- `SmartDnsVpnService` now calls `DotResolverClient.selfTest()` after the handshake and only publishes
+  `CONNECTED` when a real query answers.
+
 ## The optimizer in one paragraph
 
 `NetworkAssessor` runs a bounded pass (2 DNS lookups, 3 TCP/TLS round trips, up to 4 DoT probes) and

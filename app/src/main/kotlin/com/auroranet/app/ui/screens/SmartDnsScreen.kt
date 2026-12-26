@@ -39,7 +39,9 @@ import com.auroranet.app.ui.components.KeyValueRow
 import com.auroranet.app.ui.components.SectionHeader
 import com.auroranet.app.ui.components.StatusPill
 import com.auroranet.app.ui.formatDecimal
+import com.auroranet.app.ui.formatPercent
 import com.auroranet.app.ui.formatTimestamp
+import com.auroranet.app.ui.resolverProviderLabel
 import com.auroranet.app.ui.smartDnsBlockerText
 import com.auroranet.app.ui.smartDnsErrorText
 import com.auroranet.app.ui.smartDnsStateLabel
@@ -52,6 +54,7 @@ import com.auroranet.app.ui.theme.StatusWarning
 fun SmartDnsScreen(
     state: AuroraUiState,
     onSelect: (String) -> Unit,
+    onSelectAutomatic: () -> Unit,
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
     onOpenOptimizer: () -> Unit,
@@ -102,6 +105,14 @@ fun SmartDnsScreen(
                 KeyValueRow(
                     label = stringResource(R.string.smart_dns_selected),
                     value = smart.selected?.host ?: "—",
+                )
+                KeyValueRow(
+                    label = stringResource(R.string.smart_dns_mode),
+                    value = if (smart.automatic) {
+                        stringResource(R.string.smart_dns_mode_auto)
+                    } else {
+                        stringResource(R.string.smart_dns_mode_manual)
+                    },
                 )
                 KeyValueRow(
                     label = stringResource(R.string.smart_dns_protocol),
@@ -194,10 +205,17 @@ fun SmartDnsScreen(
                         Text(stringResource(R.string.smart_dns_open_optimizer))
                     }
                 } else {
+                    AutomaticRow(
+                        selected = smart.automatic,
+                        enabled = !smart.active,
+                        onSelect = onSelectAutomatic,
+                    )
+                    Spacer(Modifier.height(8.dp))
                     smart.options.forEach { option ->
                         ResolverRow(
                             option = option,
-                            selected = option.host == smart.selected?.host,
+                            selected = !smart.automatic && option.host == smart.selected?.host,
+                            highlighted = smart.automatic && option.host == smart.selected?.host,
                             enabled = !smart.active,
                             onSelect = { onSelect(option.host) },
                         )
@@ -256,13 +274,11 @@ fun SmartDnsScreen(
 }
 
 @Composable
-private fun ResolverRow(
-    option: SmartDnsResolverOption,
+private fun AutomaticRow(
     selected: Boolean,
     enabled: Boolean,
     onSelect: () -> Unit,
 ) {
-    val color = if (selected) AuroraTeal else MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -280,21 +296,90 @@ private fun ResolverRow(
         Spacer(Modifier.width(8.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = option.host,
+                text = stringResource(R.string.smart_dns_automatic),
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                text = "${stringResource(R.string.smart_dns_measured)}: " +
-                    "${formatDecimal(option.rttMillis, 0)} ms",
+                text = stringResource(R.string.smart_dns_automatic_body),
                 style = MaterialTheme.typography.bodySmall,
-                color = color,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         if (selected) {
             Text(
-                text = "✓",
+                text = "\u2713",
+                style = MaterialTheme.typography.titleMedium,
+                color = AuroraTeal,
+                modifier = Modifier.padding(start = 6.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ResolverRow(
+    option: SmartDnsResolverOption,
+    selected: Boolean,
+    highlighted: Boolean,
+    enabled: Boolean,
+    onSelect: () -> Unit,
+) {
+    val color = if (selected || highlighted) AuroraTeal else MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .selectable(
+                selected = selected,
+                enabled = enabled,
+                role = Role.RadioButton,
+                onClick = onSelect,
+            )
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null, enabled = enabled)
+        Spacer(Modifier.width(8.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = resolverProviderLabel(option.providerId),
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = if (selected || highlighted) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = option.host,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = "${stringResource(R.string.smart_dns_measured)}: " +
+                    "${formatDecimal(option.rttMillis, 0)} ms" +
+                    " \u00b7 " + stringResource(R.string.smart_dns_success) + ": " +
+                    formatPercent(option.successRate, 0),
+                style = MaterialTheme.typography.bodySmall,
+                color = color,
+            )
+            Text(
+                text = stringResource(
+                    if (option.available) R.string.smart_dns_available else R.string.smart_dns_unavailable,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (option.available) StatusPositive else StatusWarning,
+            )
+        }
+        if (highlighted) {
+            Text(
+                text = stringResource(R.string.smart_dns_auto_badge),
+                style = MaterialTheme.typography.labelSmall,
+                color = AuroraTeal,
+                modifier = Modifier.padding(start = 6.dp),
+            )
+        } else if (selected) {
+            Text(
+                text = "\u2713",
                 style = MaterialTheme.typography.titleMedium,
                 color = AuroraTeal,
                 modifier = Modifier.padding(start = 6.dp),

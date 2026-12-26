@@ -47,11 +47,14 @@ as a recommendation.
 - **Probe-loss methodology made explicit.** The app reports *probe loss* over TCP/HTTPS and says why it
   cannot be called packet loss: no ICMP, no packet capture, and a failed probe can be a filtered port or
   a captive portal.
-- **Smart DNS Connect** (new screen): after the optimizer validates resolver candidates, pick one and
-  tap Connect. Android shows its VPN consent dialog; Aurora Net then runs a DNS-only tunnel with **no
-  default route** and forwards UDP/TCP DNS over TLS. Disconnect at any time from the screen or the
-  ongoing notification. It never disables another VPN; if one is active, Connect is blocked with an
-  explanation.
+- **Smart DNS Connect** (new screen): a multi-provider catalog (Google Public DNS, Cloudflare,
+  Quad9, AdGuard DNS, OpenDNS) is measured over DNS-over-TLS, then either picked automatically from
+  the measurements or chosen manually. Tap Connect and Android shows its VPN consent dialog; Aurora
+  Net then runs a DNS-only tunnel with **no default route** and forwards UDP/TCP DNS over TLS.
+  Automatic mode uses a success/attempt floor, a latency hysteresis margin and a cooldown so a noisy
+  link cannot make the selection flap, and it falls back to the best measured provider if the chosen
+  one stops answering. Disconnect at any time from the screen or the ongoing notification. It never
+  disables another VPN; if one is active, Connect is blocked with an explanation.
 - **Connection-drop counter** while the app is open, shown on the Stability screen; no background
   service, no wake lock.
 - **Local diagnostic history** now includes score, probe loss, bottleneck and confidence, all stored as

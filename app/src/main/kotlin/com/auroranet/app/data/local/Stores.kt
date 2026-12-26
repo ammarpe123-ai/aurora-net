@@ -44,6 +44,9 @@ class SettingsRepository(context: Context) {
             prefs[Keys.KEEP_HISTORY] = next.keepHistory
             prefs[Keys.ONBOARDING_SEEN] = next.onboardingSeen
             prefs[Keys.SMART_DNS_HOST] = next.smartDnsHost
+            prefs[Keys.SMART_DNS_AUTO] = next.smartDnsAuto
+            prefs[Keys.SMART_DNS_AUTO_HOST] = next.smartDnsAutoHost
+            prefs[Keys.SMART_DNS_AUTO_SELECTED_AT] = next.smartDnsAutoSelectedAtMillis
             prefs[Keys.DAILY_PROBE_BUDGET_MB] = next.dailyProbeBudgetMb
         }
     }
@@ -65,6 +68,9 @@ class SettingsRepository(context: Context) {
             keepHistory = prefs[Keys.KEEP_HISTORY] ?: defaults.keepHistory,
             onboardingSeen = prefs[Keys.ONBOARDING_SEEN] ?: defaults.onboardingSeen,
             smartDnsHost = prefs[Keys.SMART_DNS_HOST] ?: defaults.smartDnsHost,
+            smartDnsAuto = prefs[Keys.SMART_DNS_AUTO] ?: defaults.smartDnsAuto,
+            smartDnsAutoHost = prefs[Keys.SMART_DNS_AUTO_HOST] ?: defaults.smartDnsAutoHost,
+            smartDnsAutoSelectedAtMillis = prefs[Keys.SMART_DNS_AUTO_SELECTED_AT] ?: defaults.smartDnsAutoSelectedAtMillis,
             dailyProbeBudgetMb = prefs[Keys.DAILY_PROBE_BUDGET_MB] ?: defaults.dailyProbeBudgetMb,
         ).sanitized()
     }
@@ -83,6 +89,9 @@ class SettingsRepository(context: Context) {
         val KEEP_HISTORY = booleanPreferencesKey("keep_history")
         val ONBOARDING_SEEN = booleanPreferencesKey("onboarding_seen")
         val SMART_DNS_HOST = stringPreferencesKey("smart_dns_host")
+        val SMART_DNS_AUTO = booleanPreferencesKey("smart_dns_auto")
+        val SMART_DNS_AUTO_HOST = stringPreferencesKey("smart_dns_auto_host")
+        val SMART_DNS_AUTO_SELECTED_AT = longPreferencesKey("smart_dns_auto_selected_at")
         val DAILY_PROBE_BUDGET_MB = intPreferencesKey("daily_probe_budget_mb")
     }
 }

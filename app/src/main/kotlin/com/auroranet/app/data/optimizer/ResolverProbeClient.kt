@@ -7,6 +7,7 @@ import com.auroranet.app.core.optimizer.ResolverCandidate
 import com.auroranet.app.core.optimizer.ResolverProbe
 import com.auroranet.app.core.optimizer.ResolverRanker
 import com.auroranet.app.core.optimizer.ResolverThresholds
+import com.auroranet.app.core.validation.HostnameMatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -17,7 +18,7 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
-import javax.net.ssl.HttpsURLConnection
+import java.security.cert.X509Certificate
 import javax.net.ssl.SNIHostName
 import javax.net.ssl.SSLHandshakeException
 import javax.net.ssl.SSLSocket
@@ -88,23 +89,48 @@ class ResolverProbeClient(
     }
 
     private fun attemptOnce(candidate: ResolverCandidate, timeoutMillis: Int): ResolverAttempt {
+        val addresses = try {
+            resolveAll(candidate)
+        } catch (e: UnknownHostException) {
+            emptyList()
+        }
+        if (addresses.isEmpty()) {
+            return ResolverAttempt(errorCode = ResolverProbe.ERROR_RESOLVE_FAILED)
+        }
+        var bytes = 0
+        var last: ResolverAttempt? = null
+        for (address in addresses) {
+            val attempt = attemptAgainst(address, candidate.host, timeoutMillis)
+            bytes += attempt.bytes
+            val merged = attempt.copy(bytes = bytes)
+            if (merged.answered) return merged
+            last = merged
+            // A hostname mismatch is a certificate problem, not an address problem.
+            if (merged.errorCode == ResolverProbe.ERROR_HOSTNAME_MISMATCH) return merged
+        }
+        return last ?: ResolverAttempt(errorCode = ResolverProbe.ERROR_BLOCKED, bytes = bytes)
+    }
+
+    private fun attemptAgainst(address: InetAddress, host: String, timeoutMillis: Int): ResolverAttempt {
         var socket: SSLSocket? = null
         var bytes = 0
         val handshakeStarted = System.nanoTime()
         return try {
-            val address = resolve(candidate.host) ?: return ResolverAttempt(
-                errorCode = ResolverProbe.ERROR_RESOLVE_FAILED,
-            )
             val raw = SSLSocketFactory.getDefault().createSocket() as SSLSocket
             socket = raw
             raw.connect(InetSocketAddress(address, DOT_PORT), timeoutMillis)
             raw.soTimeout = timeoutMillis
             raw.sslParameters = raw.sslParameters.apply {
-                serverNames = listOf(SNIHostName(candidate.host))
+                if (!HostnameMatcher.isIpLiteral(host)) {
+                    serverNames = listOf(SNIHostName(host))
+                }
             }
             raw.startHandshake()
             val handshakeMillis = (System.nanoTime() - handshakeStarted) / 1_000_000.0
-            if (!HttpsURLConnection.getDefaultHostnameVerifier().verify(candidate.host, raw.session)) {
+            val certificate = runCatching {
+                raw.session.peerCertificates.firstOrNull() as? X509Certificate
+            }.getOrNull()
+            if (!HostnameMatcher.matches(host, certificate)) {
                 return ResolverAttempt(
                     errorCode = ResolverProbe.ERROR_HOSTNAME_MISMATCH,
                     handshakeMillis = handshakeMillis,
@@ -179,18 +205,24 @@ class ResolverProbeClient(
     }
 
     /**
-     * Resolves the provider hostname through the app's bounded cache. Re-resolving the same few
-     * hostnames on every pass is pure waste; the cache is in-memory, expires, and never stores failures.
+     * Addresses to try for one candidate. A catalog provider supplies its published bootstrap
+     * endpoints, so the probe reaches the provider exactly the way Smart DNS does (TLS to the literal
+     * IP with SNI + hostname verification) and never depends on the system resolver. A custom
+     * hostname is resolved through the app's bounded cache; the cache is in-memory, expires, and never
+     * stores failures.
      */
-    private fun resolve(host: String): InetAddress? {
-        val cached = dnsCache.get(host)
-        if (cached != null) {
-            val address = cached.firstNotNullOfOrNull { literalOrNull(it) }
-            if (address != null) return address
+    private fun resolveAll(candidate: ResolverCandidate): List<InetAddress> {
+        if (candidate.bootstrapAddresses.isNotEmpty()) {
+            return candidate.bootstrapAddresses.mapNotNull { literalOrNull(it) }
         }
-        val addresses = InetAddress.getAllByName(host)
-        dnsCache.put(host, addresses.mapNotNull { it.hostAddress })
-        return addresses.firstOrNull()
+        val cached = dnsCache.get(candidate.host)
+        if (cached != null) {
+            val addresses = cached.mapNotNull { literalOrNull(it) }
+            if (addresses.isNotEmpty()) return addresses
+        }
+        val addresses = InetAddress.getAllByName(candidate.host).toList()
+        dnsCache.put(candidate.host, addresses.mapNotNull { it.hostAddress })
+        return addresses
     }
 
     private fun literalOrNull(literal: String): InetAddress? =

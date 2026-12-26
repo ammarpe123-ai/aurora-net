@@ -23,7 +23,11 @@ wrong claim would mislead the user.
 | `LocalizationParityTest.kt` | every key exists in both locales (`app_name` excepted), format arguments match per key, no blank string, the 2.0 features are translated |
 | `core/optimizer/SettingVerifierTest.kt` | read-back of Private DNS (matching, unchanged, unreadable), automatic-mode confirmation, Data Saver state, granted/denied permission, measurement-only confirmation for radio refresh, targets with no readable value |
 | `core/optimizer/RollbackCaptureTest.kt` | undo target is captured before the change and survives re-runs, a reverted setting clears the pending undo, an unreadable value is never offered as a restore target, a confirmed restore spends the plan, hostname changes are captured with their hostname |
-| `core/optimizer/ResolverCatalogTest.kt` | catalog integrity (unique, scheme-free, lowercase hostnames), provider lookup normalisation, custom hostnames, probe-target de-duplication |
+| `core/optimizer/ResolverCatalogTest.kt` | catalog integrity (unique, scheme-free, lowercase hostnames), provider lookup normalisation, custom hostnames, probe-target de-duplication, the five required providers and their published endpoints, DoT hostnames, bootstrap-address consistency |
+| `core/smartdns/ResolverSelectionTest.kt` | adaptive selection: fastest reliable, stable ties, insufficient attempts, low success rate, no evidence, manual override, manual fallback, hysteresis, cooldown, stale evidence, unhealthy switch |
+| `core/smartdns/SmartDnsUpstreamTest.kt` | provider→host/bootstrap mapping, documented alias resolution, provider/host mismatch rejected, custom host resolution |
+| `core/validation/HostnameMatcherTest.kt` | SAN DNS matching, wildcard single-label rules, apex and multi-label rejection, IP literal detection |
+| `data/smartdns/DotResolverClientTest.kt` | `protect()` runs on a bound socket before connect, protect failure aborts, empty address list fails safely, self-test reports false |
 | `core/optimizer/DnsWireQueryTest.kt` | DNS header/question encoding, trailing-dot normalisation, RFC 7858 length prefix, response validation (id, response bit, rcode, answer count, truncation) |
 | `core/metrics/StatisticsTest.kt` | median, percentile, jitter, failure rate, bit rate, latency/DNS summaries |
 | `core/model/ModelMappingTest.kt` | signal-quality thresholds, sentinels, connection status mapping, settings clamping |
@@ -121,6 +125,10 @@ Run these on a physical phone with a SIM. Each row lists the expected, honest ou
 | Cancel network health mid-run | Job cancels, no partial report stored, button returns |
 | Export a health report | Android share sheet opens with plain text; no network call and no file uploaded |
 | Smart DNS with no validated resolver | Connect disabled, "Run the optimizer first" opens Optimize |
+| Smart DNS automatic selection | The Automatic row is preselected; the fastest reliable provider is marked AUTO; a switch needs a clear latency margin and respects the cooldown |
+| Smart DNS manual override | Selecting a provider switches to Manual, persists across restart, and stays selected even if another provider is faster |
+| Smart DNS manual fallback | If the manual provider stops answering after re-measurement, selection falls back to the best measured provider with an explanation |
+| Smart DNS Connect, DNS actually resolves | After Connect, the service sends one real DoT query and only then shows Connected; the device's DNS lookups use the selected provider |
 | Smart DNS Connect, consent granted | Android consent dialog appears; service notification appears; DNS queries increment; non-DNS traffic still uses the normal route |
 | Smart DNS Connect, consent denied | Nothing starts; explicit denial message; no VPN service in the notification shade |
 | Smart DNS disconnect from screen | Service and notification disappear; status returns to Not connected |

@@ -96,7 +96,15 @@ object PrivateDnsStateParser {
     }
 }
 
-data class ResolverCandidate(val providerId: String, val host: String)
+data class ResolverCandidate(
+    val providerId: String,
+    val host: String,
+    /**
+     * Known bootstrap IPv4 endpoints for the provider, used to open the DoT connection without a
+     * system DNS lookup. Empty for a custom hostname, which is resolved normally.
+     */
+    val bootstrapAddresses: List<String> = emptyList(),
+)
 
 /**
  * Result of the bounded encrypted-DNS (DoT, TCP 853) measurement against one candidate.

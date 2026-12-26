@@ -40,7 +40,13 @@ data class SmartDnsResolverOption(
     val providerId: String,
     val rttMillis: Double?,
     val verdict: ResolverVerdict,
-)
+    /** Share of probe attempts that answered on this network; measured, not assumed. */
+    val successRate: Double = 1.0,
+    val attempts: Int = 0,
+) {
+    val available: Boolean
+        get() = verdict == ResolverVerdict.VALIDATED || verdict == ResolverVerdict.SLOW
+}
 
 /**
  * Only resolvers that actually answered the encrypted-DNS probe on this network are eligible.
@@ -57,6 +63,8 @@ object SmartDnsEligibility {
                     providerId = it.providerId,
                     rttMillis = it.rttMillis,
                     verdict = ResolverRanker.verdict(it),
+                    successRate = it.successRate,
+                    attempts = it.attempts,
                 )
             }
 

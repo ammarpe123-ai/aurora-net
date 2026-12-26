@@ -301,6 +301,7 @@ class StartupSmokeTest {
                 SmartDnsScreen(
                     state = AuroraUiState(),
                     onSelect = {},
+                    onSelectAutomatic = {},
                     onConnect = {},
                     onDisconnect = {},
                     onOpenOptimizer = {},
