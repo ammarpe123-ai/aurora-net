@@ -28,6 +28,10 @@ private class Flow(
     var lastActivityMillis: Long,
     var synAck: TcpSegment?,
     var lastResponse: List<TcpSegment>,
+    /** Queries extracted from the client stream that have not had a response written back yet. */
+    var outstandingQueries: Int,
+    /** The client half-closed (sent FIN) while at least one query was still being answered. */
+    var clientFinPending: Boolean,
 )
 
 /**
@@ -87,6 +91,8 @@ class TcpDnsRelay(
                 lastActivityMillis = nowMillis,
                 synAck = synAck,
                 lastResponse = emptyList(),
+                outstandingQueries = 0,
+                clientFinPending = false,
             )
             return TcpRelayResult(key = key, segments = listOf(synAck))
         }
@@ -153,19 +159,28 @@ class TcpDnsRelay(
                 }
                 if (flow.pending.size < length + 2) break
                 queries += flow.pending.copyOfRange(2, 2 + length)
+                flow.outstandingQueries += 1
                 flow.pending = flow.pending.copyOfRange(2 + length, flow.pending.size)
             }
         }
 
         if (flags and TcpFlags.FIN != 0) {
-            val fin = TcpSegment(
-                sequence = flow.serverNextSeq,
-                acknowledgment = flow.clientNextSeq,
-                flags = TcpFlags.FIN or TcpFlags.ACK,
-            )
-            segments += fin
-            flow.state = FlowState.CLOSING
-            flow.serverNextSeq = add(flow.serverNextSeq, 1)
+            // The FIN consumes one sequence number in the client→server direction.
+            flow.clientNextSeq = add(flow.clientNextSeq, 1)
+            if (flow.outstandingQueries > 0) {
+                // A client may half-close right after its query (write, shutdown(WR), read). Sending our
+                // FIN now would put the answer *after* the FIN, where the peer's stack discards it, so the
+                // FIN is deferred until every outstanding query has been answered (see onResponse).
+                flow.clientFinPending = true
+            } else {
+                segments += TcpSegment(
+                    sequence = flow.serverNextSeq,
+                    acknowledgment = flow.clientNextSeq,
+                    flags = TcpFlags.FIN or TcpFlags.ACK,
+                )
+                flow.state = FlowState.CLOSING
+                flow.serverNextSeq = add(flow.serverNextSeq, 1)
+            }
         }
 
         return TcpRelayResult(key = key, segments = segments, queries = queries)
@@ -189,7 +204,19 @@ class TcpDnsRelay(
             flow.serverNextSeq = add(flow.serverNextSeq, payload.size.toLong())
             offset = end
         }
-        flow.lastResponse = segments
+        if (flow.outstandingQueries > 0) flow.outstandingQueries -= 1
+        if (flow.outstandingQueries == 0 && flow.clientFinPending) {
+            // Last answer for a half-closed client: the FIN now follows the data it acknowledges.
+            flow.clientFinPending = false
+            segments += TcpSegment(
+                sequence = flow.serverNextSeq,
+                acknowledgment = flow.clientNextSeq,
+                flags = TcpFlags.FIN or TcpFlags.ACK,
+            )
+            flow.state = FlowState.CLOSING
+            flow.serverNextSeq = add(flow.serverNextSeq, 1)
+        }
+        flow.lastResponse = segments.toList()
         flow.lastActivityMillis = nowMillis
         return segments
     }

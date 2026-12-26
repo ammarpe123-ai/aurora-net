@@ -162,4 +162,61 @@ class TcpDnsRelayTest {
 
         assertEquals(TcpRelayError.OUT_OF_ORDER, result.error)
     }
+
+    @Test
+    fun `a client that half-closes right after its query still gets the answer before FIN`() {
+        val (key, _, clientSeq) = establish()
+        val frame = DnsMessage.frame(query)!!
+
+        // Data and FIN arrive in one segment (write + shutdown(WR) before reading the answer).
+        val request = relay.handle(
+            packet(TcpFlags.PSH or TcpFlags.FIN or TcpFlags.ACK, clientSeq, payload = frame),
+            nowMillis = 1_200,
+        )
+        assertEquals(1, request.queries.size)
+        assertTrue("the FIN must be deferred, not sent before the answer", request.segments.none { it.flags and TcpFlags.FIN != 0 })
+
+        val segments = relay.onResponse(key, query, nowMillis = 1_300)
+        val fin = segments.last()
+        assertEquals(TcpFlags.FIN or TcpFlags.ACK, fin.flags)
+
+        // Every response byte is sequenced strictly before the FIN, so the peer accepts it.
+        val data = segments.dropLast(1)
+        assertTrue("the answer must precede the FIN", data.isNotEmpty())
+        data.forEach { assertTrue(it.sequence < fin.sequence) }
+        assertEquals(1, relay.flowCount())
+
+        // The client's final ACK (its sequence advanced past the FIN) closes the flow.
+        relay.handle(packet(TcpFlags.ACK, clientSeq + frame.size + 1), nowMillis = 1_400)
+        assertEquals(0, relay.flowCount())
+    }
+
+    @Test
+    fun `a separate FIN that arrives while a query is pending is deferred until the answer is written`() {
+        val (key, _, clientSeq) = establish()
+        val frame = DnsMessage.frame(query)!!
+        relay.handle(packet(TcpFlags.PSH or TcpFlags.ACK, clientSeq, payload = frame), nowMillis = 1_200)
+
+        val afterData = clientSeq + frame.size
+        val fin = relay.handle(packet(TcpFlags.FIN or TcpFlags.ACK, afterData), nowMillis = 1_250)
+        assertTrue("no FIN before the outstanding query is answered", fin.segments.none { it.flags and TcpFlags.FIN != 0 })
+
+        val segments = relay.onResponse(key, query, nowMillis = 1_300)
+        assertTrue(segments.last().flags and TcpFlags.FIN != 0)
+        assertTrue(segments.dropLast(1).all { it.sequence < segments.last().sequence })
+    }
+
+    @Test
+    fun `a FIN with nothing outstanding is still sent immediately`() {
+        val (key, serverSeq, clientSeq) = establish()
+        val result = relay.handle(packet(TcpFlags.FIN or TcpFlags.ACK, clientSeq), nowMillis = 1_200)
+
+        val fin = result.segments.single()
+        assertEquals(TcpFlags.FIN or TcpFlags.ACK, fin.flags)
+        assertEquals(serverSeq, fin.sequence)
+        // The FIN consumes one client sequence number, so the acknowledgement is clientSeq + 1.
+        assertEquals(clientSeq + 1, fin.acknowledgment)
+        assertEquals(1, relay.flowCount())
+        assertTrue(key == result.key)
+    }
 }
