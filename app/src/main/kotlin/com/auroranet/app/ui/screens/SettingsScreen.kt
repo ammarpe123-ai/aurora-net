@@ -14,10 +14,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -44,6 +47,7 @@ import com.auroranet.app.ui.components.InfoNote
 import com.auroranet.app.ui.components.KeyValueRow
 import com.auroranet.app.ui.components.SectionHeader
 import com.auroranet.app.ui.components.StatusPill
+import com.auroranet.app.ui.formatBytes
 import com.auroranet.app.ui.theme.StatusPositive
 import com.auroranet.app.ui.theme.StatusWarning
 
@@ -144,6 +148,22 @@ fun SettingsScreen(
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
                 SettingRow(
+                    title = stringResource(R.string.settings_probe_budget),
+                    description = stringResource(R.string.settings_probe_budget_desc),
+                ) {
+                    BudgetStepper(
+                        value = state.settings.dailyProbeBudgetMb,
+                        onChange = { value ->
+                            onPersistSettings { it.copy(dailyProbeBudgetMb = value) }
+                        },
+                    )
+                }
+                KeyValueRow(
+                    label = stringResource(R.string.budget_used_today),
+                    value = formatBytes(state.probeUsage.bytes),
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+                SettingRow(
                     title = stringResource(R.string.history_title),
                     description = stringResource(R.string.history_count, state.history.size),
                 ) {
@@ -238,6 +258,31 @@ fun SettingsScreen(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun BudgetStepper(value: Int, onChange: (Int) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton(
+            onClick = { onChange((value - 5).coerceAtLeast(AuroraSettings.MIN_DAILY_PROBE_BUDGET_MB)) },
+        ) {
+            Icon(Icons.Rounded.Remove, contentDescription = stringResource(R.string.action_decrease))
+        }
+        Text(
+            text = if (value <= 0) {
+                stringResource(R.string.budget_unlimited)
+            } else {
+                stringResource(R.string.settings_probe_budget_value, value)
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        IconButton(
+            onClick = { onChange((value + 5).coerceAtMost(AuroraSettings.MAX_DAILY_PROBE_BUDGET_MB)) },
+        ) {
+            Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.action_increase))
+        }
     }
 }
 
