@@ -21,6 +21,29 @@ class PrivateDnsPlannerTest {
         isCurrentSetting = current,
     )
 
+    /** A provider that answered only one of three attempts: reachable, but not trustworthy. */
+    private fun flakyProbe(host: String, rtt: Double, providerId: String = "cloudflare") = ResolverProbe(
+        host = host,
+        providerId = providerId,
+        reachable = true,
+        rttMillis = rtt,
+        attempts = 3,
+        successes = 1,
+        timeouts = 2,
+        tlsValidated = true,
+    )
+
+    /** A provider that answered every attempt but slowly. */
+    private fun slowProbe(host: String, rtt: Double, providerId: String = "cloudflare") = ResolverProbe(
+        host = host,
+        providerId = providerId,
+        reachable = true,
+        rttMillis = rtt,
+        attempts = 3,
+        successes = 3,
+        tlsValidated = true,
+    )
+
     @Test
     fun `best validated ignores unreachable and unmeasured candidates`() {
         val best = PrivateDnsPlanner.bestValidated(
@@ -137,6 +160,74 @@ class PrivateDnsPlannerTest {
         )
 
         assertEquals(PrivateDnsDecision.TurnOff(ActionReason.NO_RESOLVER_VALIDATED), decision)
+    }
+
+    @Test
+    fun `a flaky provider is never offered as the fix for slow lookups`() {
+        val decision = PrivateDnsPlanner.decide(
+            state = PrivateDnsState(PrivateDnsMode.OPPORTUNISTIC),
+            probes = listOf(flakyProbe("dns.google", 30.0, "google")),
+            dnsMedianMillis = 300.0,
+            dnsFailureRate = 0.0,
+        )
+
+        assertEquals(PrivateDnsDecision.Keep(ActionReason.NO_RESOLVER_VALIDATED), decision)
+    }
+
+    @Test
+    fun `a flaky provider is never offered as the fix for a broken pinned hostname`() {
+        val decision = PrivateDnsPlanner.decide(
+            state = PrivateDnsState(PrivateDnsMode.HOSTNAME, "broken.example"),
+            probes = listOf(
+                probe("broken.example", null, "custom", current = true),
+                flakyProbe("dns.google", 30.0, "google"),
+            ),
+            dnsMedianMillis = null,
+            dnsFailureRate = 0.0,
+        )
+
+        assertEquals(PrivateDnsDecision.TurnOff(ActionReason.NO_RESOLVER_VALIDATED), decision)
+    }
+
+    @Test
+    fun `a slow provider is not suggested when the system lookups are faster`() {
+        val decision = PrivateDnsPlanner.decide(
+            state = PrivateDnsState(PrivateDnsMode.OPPORTUNISTIC),
+            probes = listOf(slowProbe("dns.quad9.net", 400.0, "quad9")),
+            dnsMedianMillis = 150.0,
+            dnsFailureRate = 0.0,
+        )
+
+        val keep = decision as PrivateDnsDecision.Keep
+        assertEquals(ActionReason.NOTHING_TO_CHANGE, keep.reason)
+        assertEquals(150.0, keep.measuredValue!!, 0.001)
+    }
+
+    @Test
+    fun `a slow provider still fixes lookups that fail most of the time`() {
+        val decision = PrivateDnsPlanner.decide(
+            state = PrivateDnsState(PrivateDnsMode.OPPORTUNISTIC),
+            probes = listOf(slowProbe("dns.quad9.net", 400.0, "quad9")),
+            dnsMedianMillis = 150.0,
+            dnsFailureRate = 0.5,
+        )
+
+        val switch = decision as PrivateDnsDecision.SwitchTo
+        assertEquals(ActionReason.DNS_FAILURES, switch.reason)
+        assertEquals("dns.quad9.net", switch.host)
+    }
+
+    @Test
+    fun `a slow lookup median without a faster provider keeps the setting`() {
+        val decision = PrivateDnsPlanner.decide(
+            state = PrivateDnsState(PrivateDnsMode.OPPORTUNISTIC),
+            probes = listOf(slowProbe("dns.quad9.net", 260.0, "quad9")),
+            dnsMedianMillis = 280.0,
+            dnsFailureRate = 0.0,
+        )
+
+        val keep = decision as PrivateDnsDecision.Keep
+        assertEquals(ActionReason.NOTHING_TO_CHANGE, keep.reason)
     }
 
     @Test

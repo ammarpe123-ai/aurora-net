@@ -12,6 +12,9 @@ object ProbePresets {
     const val CUSTOM_ID = "custom"
     const val DEFAULT_ID = "gstatic_204"
 
+    /** Cheapest preset: one TCP handshake, no HTTP request. Used by the stability monitor. */
+    const val STABILITY_TARGET_ID = "cloudflare_tcp"
+
     val presets: List<ProbeEndpoint> = listOf(
         ProbeEndpoint(
             presetId = DEFAULT_ID,

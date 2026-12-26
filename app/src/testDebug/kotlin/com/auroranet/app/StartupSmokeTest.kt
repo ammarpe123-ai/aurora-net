@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import com.auroranet.app.core.model.NetworkSnapshot
+import com.auroranet.app.core.model.ProbeSample
 import com.auroranet.app.core.model.ThemeMode
 import com.auroranet.app.core.model.Transport
 import com.auroranet.app.core.optimizer.BaselineMeasurement
@@ -19,11 +20,15 @@ import com.auroranet.app.core.optimizer.PrivateDnsMode
 import com.auroranet.app.core.optimizer.PrivateDnsState
 import com.auroranet.app.core.optimizer.ResolverProbe
 import com.auroranet.app.core.optimizer.RollbackPlan
+import com.auroranet.app.core.rules.StabilityClassifier
 import com.auroranet.app.ui.AuroraUiState
 import com.auroranet.app.ui.OptimizePhase
 import com.auroranet.app.ui.OptimizeUiState
+import com.auroranet.app.ui.StabilityUiState
+import com.auroranet.app.ui.screens.AdvisorScreen
 import com.auroranet.app.ui.screens.DashboardScreen
 import com.auroranet.app.ui.screens.OptimizeScreen
+import com.auroranet.app.ui.screens.StabilityScreen
 import com.auroranet.app.ui.theme.AuroraTheme
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -67,6 +72,7 @@ class StartupSmokeTest {
                     onApplyAction = {},
                     onVerify = {},
                     onUndo = {},
+                    onProbeAgain = {},
                     onDismissOnboarding = {},
                 )
             }
@@ -119,6 +125,7 @@ class StartupSmokeTest {
                     onApplyAction = {},
                     onVerify = {},
                     onUndo = {},
+                    onProbeAgain = {},
                     onDismissOnboarding = {},
                 )
             }
@@ -141,6 +148,71 @@ class StartupSmokeTest {
     }
 
     @Test
+    fun stabilityScreenComposesWithMeasuredWindow() {
+        val samples = listOf(
+            ProbeSample(index = 1, success = true, rttMillis = 60.0),
+            ProbeSample(index = 2, success = true, rttMillis = 70.0),
+            ProbeSample(index = 3, success = true, rttMillis = 65.0),
+            ProbeSample(index = 4, success = false, error = "timeout"),
+        )
+        composeRule.setContent {
+            AuroraTheme(ThemeMode.DARK) {
+                StabilityScreen(
+                    state = AuroraUiState(
+                        stability = StabilityUiState(
+                            running = false,
+                            samples = samples,
+                            assessment = StabilityClassifier.assess(samples, networkChanges = 0),
+                            suggestions = emptyList(),
+                            targetHost = "1.1.1.1",
+                        ),
+                    ),
+                    onStart = {},
+                    onResume = {},
+                    onStop = {},
+                    onOpenOptimizer = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        assertTrue(
+            "stability title should be rendered",
+            composeRule.onAllNodesWithText("Stability monitor").fetchSemanticsNodes().isNotEmpty(),
+        )
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Median round trip"))
+        composeRule.onNodeWithText("Median round trip").assertExists()
+    }
+
+    @Test
+    fun advisorScreenComposesWithoutMeasurement() {
+        composeRule.setContent {
+            AuroraTheme(ThemeMode.DARK) {
+                AdvisorScreen(
+                    state = AuroraUiState(
+                        network = NetworkSnapshot(
+                            timestampMillis = 1L,
+                            connected = true,
+                            transport = Transport.CELLULAR,
+                            vpnActive = false,
+                            validated = true,
+                            internetCapable = true,
+                            metered = true,
+                        ),
+                    ),
+                    onRefresh = {},
+                    onOpenSpeed = {},
+                    onOpenStability = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        assertTrue(
+            "advisor title should be rendered",
+            composeRule.onAllNodesWithText("Connection advisor").fetchSemanticsNodes().isNotEmpty(),
+        )
+    }
+
+    @Test
     fun dashboardScreenComposesWithDefaultState() {
         composeRule.setContent {
             AuroraTheme(ThemeMode.DARK) {
@@ -151,6 +223,8 @@ class StartupSmokeTest {
                     onOpenSpeed = {},
                     onOpenHistory = {},
                     onOpenInsights = {},
+                    onOpenStability = {},
+                    onOpenAdvisor = {},
                 )
             }
         }

@@ -15,6 +15,9 @@ import com.auroranet.app.core.model.Insight
 import com.auroranet.app.core.model.InsightInput
 import com.auroranet.app.core.model.LatencyReport
 import com.auroranet.app.core.model.NetworkSnapshot
+import com.auroranet.app.core.model.ProbeSample
+import com.auroranet.app.core.model.SignalAvailability
+import com.auroranet.app.core.model.SignalQuality
 import com.auroranet.app.core.model.SignalSnapshot
 import com.auroranet.app.core.model.SpeedTestReport
 import com.auroranet.app.core.model.StopReason
@@ -25,14 +28,26 @@ import com.auroranet.app.core.optimizer.ActionId
 import com.auroranet.app.core.optimizer.AssessStep
 import com.auroranet.app.core.optimizer.BaselineMeasurement
 import com.auroranet.app.core.optimizer.DataSaverState
+import com.auroranet.app.core.optimizer.DnsCacheStats
+import com.auroranet.app.core.optimizer.NetworkFingerprint
 import com.auroranet.app.core.optimizer.OptimizerEngine
 import com.auroranet.app.core.optimizer.OutcomeEvaluator
+import com.auroranet.app.core.optimizer.ProbeBudget
+import com.auroranet.app.core.optimizer.ProbeReusePolicy
+import com.auroranet.app.core.optimizer.ProbeTimeoutPolicy
+import com.auroranet.app.core.optimizer.ProbeUsage
 import com.auroranet.app.core.optimizer.RecommendedAction
+import com.auroranet.app.core.optimizer.ResolverRanker
 import com.auroranet.app.core.optimizer.RollbackCapture
 import com.auroranet.app.core.optimizer.SettingOutcome
 import com.auroranet.app.core.optimizer.SettingTarget
 import com.auroranet.app.core.optimizer.SettingVerifier
+import com.auroranet.app.core.rules.ConnectionAdvice
+import com.auroranet.app.core.rules.ConnectionAdvisor
+import com.auroranet.app.core.rules.ConnectionAdvisorInput
 import com.auroranet.app.core.rules.InsightEngine
+import com.auroranet.app.core.rules.StabilityAdvisor
+import com.auroranet.app.core.rules.StabilityClassifier
 import com.auroranet.app.core.validation.EndpointValidator
 import com.auroranet.app.core.validation.UrlValidation
 import com.auroranet.app.data.diagnostics.DnsTargets
@@ -59,6 +74,7 @@ enum class UiMessage {
     ERROR_GENERIC,
     SPEED_ABORTED,
     SETTINGS_UNAVAILABLE,
+    BUDGET_EXCEEDED,
 }
 
 data class AuroraUiState(
@@ -77,6 +93,10 @@ data class AuroraUiState(
     val phonePermissionGranted: Boolean = false,
     val message: UiMessage? = null,
     val optimize: OptimizeUiState = OptimizeUiState(),
+    val stability: StabilityUiState = StabilityUiState(),
+    val advisor: ConnectionAdvice? = null,
+    val probeUsage: ProbeUsage = ProbeUsage(),
+    val dnsCache: DnsCacheStats? = null,
 ) {
     val speedEndpointConfigured: Boolean
         get() = settings.speedDownloadUrl.isNotBlank() &&
@@ -90,6 +110,9 @@ class AuroraViewModel(private val locator: ServiceLocator) : ViewModel() {
 
     private var activeJob: Job? = null
     private var optimizerJob: Job? = null
+    private var stabilityJob: Job? = null
+    private var stabilityFingerprint: NetworkFingerprint? = null
+    private var stabilityChanges = 0
     private var lastNetworkRecordAt = 0L
 
     init {
@@ -97,12 +120,14 @@ class AuroraViewModel(private val locator: ServiceLocator) : ViewModel() {
             locator.connectivity.observe().collect { snapshot ->
                 _state.update { it.copy(network = snapshot) }
                 recomputeInsights()
+                refreshAdvisor()
             }
         }
         viewModelScope.launch {
             locator.signal.observe().collect { snapshot ->
                 _state.update { it.copy(signal = snapshot) }
                 recomputeInsights()
+                refreshAdvisor()
             }
         }
         viewModelScope.launch {
@@ -114,6 +139,11 @@ class AuroraViewModel(private val locator: ServiceLocator) : ViewModel() {
         viewModelScope.launch {
             locator.history.records.collect { records ->
                 _state.update { it.copy(history = records) }
+            }
+        }
+        viewModelScope.launch {
+            locator.probeUsage.usage.collect { usage ->
+                _state.update { it.copy(probeUsage = usage) }
             }
         }
     }
@@ -266,6 +296,18 @@ class AuroraViewModel(private val locator: ServiceLocator) : ViewModel() {
         val snapshot = locator.connectivity.snapshot()
         val maxBytes = maxMegabytes.toLong() * 1024 * 1024
         val maxDuration = maxSeconds * 1000L
+        val hasUpload = EndpointValidator.validateHttps(uploadUrl) is UrlValidation.Valid
+        val budget = ProbeBudget.check(
+            usage = _state.value.probeUsage,
+            budgetMegabytes = settings.dailyProbeBudgetMb,
+            requestedBytes = if (hasUpload) maxBytes * 2 else maxBytes,
+            metered = snapshot.metered,
+            today = ProbeBudget.todayKey(),
+        )
+        if (!budget.allowed) {
+            _state.update { it.copy(message = UiMessage.BUDGET_EXCEEDED) }
+            return
+        }
         _state.update {
             it.copy(busy = Busy.SPEED_DOWNLOAD, progressPercent = 0, progressDone = 0, progressTotal = 0, speed = null)
         }
@@ -292,6 +334,7 @@ class AuroraViewModel(private val locator: ServiceLocator) : ViewModel() {
                     metered = snapshot.metered,
                 )
                 _state.update { it.copy(speed = report, busy = Busy.IDLE, progressPercent = 0) }
+                locator.probeUsage.record(download.bytes + (upload?.bytes ?: 0L))
                 if (settings.keepHistory) persistSpeed(report)
                 recomputeInsights()
                 if (download.stopReason == StopReason.ERROR) {
@@ -337,7 +380,7 @@ class AuroraViewModel(private val locator: ServiceLocator) : ViewModel() {
      * actually work on this network, and turn that into concrete actions. Everything the app can do by
      * itself is done here; everything Android reserves for the user is only opened, never faked.
      */
-    fun runOptimizer() {
+    fun runOptimizer(forceFreshProbes: Boolean = false) {
         val current = _state.value
         if (current.optimize.running) return
         if (current.busy != Busy.IDLE) cancelActiveTest()
@@ -347,6 +390,21 @@ class AuroraViewModel(private val locator: ServiceLocator) : ViewModel() {
         val granted = locator.signal.hasPhonePermission()
         val hosts = optimizerDnsHosts(current.settings.dnsHostsRaw)
         val endpoint = optimizerEndpoint(current.settings)
+        val now = System.currentTimeMillis()
+        val fingerprint = NetworkFingerprint.of(network)
+        val previous = current.optimize.context
+        val reuseProbes = previous?.resolverProbes
+            ?.takeIf { it.isNotEmpty() }
+            ?.takeIf {
+                ProbeReusePolicy.canReuse(
+                    previousAtMillis = current.optimize.probedAtMillis,
+                    previousFingerprint = current.optimize.probeFingerprint,
+                    current = fingerprint,
+                    nowMillis = now,
+                    forceFresh = forceFreshProbes,
+                    hasPreviousResults = true,
+                )
+            }
 
         _state.update {
             it.copy(
@@ -361,6 +419,7 @@ class AuroraViewModel(private val locator: ServiceLocator) : ViewModel() {
                     records = emptyList(),
                     pending = null,
                     verification = null,
+                    probesReused = reuseProbes != null,
                 ),
             )
         }
@@ -374,19 +433,28 @@ class AuroraViewModel(private val locator: ServiceLocator) : ViewModel() {
                     apiLevel = Build.VERSION.SDK_INT,
                     dnsHosts = hosts,
                     endpoint = endpoint,
+                    reuseProbes = reuseProbes,
                 ) { step -> updateStep(step) }
                 val plan = OptimizerEngine.plan(context)
+                if (reuseProbes == null) {
+                    val probeBytes = context.resolverProbes.sumOf { it.bytesTransferred }.toLong()
+                    locator.probeUsage.record(probeBytes)
+                }
                 _state.update { state ->
                     state.copy(
+                        dnsCache = locator.resolverProbes.cacheStats(),
                         optimize = state.optimize.copy(
                             phase = OptimizePhase.READY,
                             step = null,
                             context = context,
                             plan = plan,
                             rollback = RollbackCapture.next(state.optimize.rollback, context.privateDns),
+                            probedAtMillis = if (reuseProbes == null) now else state.optimize.probedAtMillis,
+                            probeFingerprint = if (reuseProbes == null) fingerprint else state.optimize.probeFingerprint,
                         ),
                     )
                 }
+                refreshAdvisor()
             } catch (e: CancellationException) {
                 _state.update { it.copy(optimize = it.optimize.copy(phase = OptimizePhase.IDLE, step = null)) }
                 throw e
@@ -503,6 +571,7 @@ class AuroraViewModel(private val locator: ServiceLocator) : ViewModel() {
                                 after = after,
                                 comparisons = comparisons,
                                 verdict = OutcomeEvaluator.verdict(comparisons),
+                                narrative = OutcomeEvaluator.narrative(comparisons),
                             ),
                         ),
                     )
@@ -542,6 +611,112 @@ class AuroraViewModel(private val locator: ServiceLocator) : ViewModel() {
                         target = SettingTarget.PRIVATE_DNS,
                         actionId = ActionId.RESTORE_PRIVATE_DNS,
                         expectedHostname = rollback.hostname,
+                    ),
+                ),
+            )
+        }
+    }
+
+    /**
+     * Starts the foreground-only stability monitor. One TCP handshake every few seconds, at most
+     * [STABILITY_SAMPLES] of them: leaving the screen cancels the job, so nothing runs in the background.
+     */
+    fun startStabilityMonitor(restart: Boolean = true) {
+        if (_state.value.stability.running) return
+        // Re-entering the screen (e.g. after rotation) keeps the window it already measured.
+        if (!restart && _state.value.stability.samples.isNotEmpty()) return
+        val current = _state.value
+        val endpoint = ProbePresets.byId(ProbePresets.STABILITY_TARGET_ID)
+            ?: ProbePresets.presets.last()
+        val timeout = ProbeTimeoutPolicy.timeoutMillis(current.latency?.summary?.medianMillis)
+        val dataSaverEnabled = locator.systemNetwork.dataSaver() == DataSaverState.ENABLED
+        stabilityFingerprint = NetworkFingerprint.of(locator.connectivity.snapshot())
+        _state.update {
+            it.copy(
+                stability = StabilityUiState(
+                    running = true,
+                    startedAtMillis = System.currentTimeMillis(),
+                    targetHost = endpoint.host,
+                ),
+            )
+        }
+        stabilityJob = viewModelScope.launch {
+            try {
+                locator.stability.run(
+                    endpoint = endpoint,
+                    intervalMillis = STABILITY_INTERVAL_MS,
+                    maxSamples = STABILITY_SAMPLES,
+                    timeoutMillis = timeout,
+                    currentNetwork = { locator.connectivity.snapshot() },
+                ) { sample, snapshot ->
+                    onStabilitySample(sample, snapshot, dataSaverEnabled)
+                }
+                _state.update { it.copy(stability = it.stability.copy(running = false)) }
+            } catch (e: CancellationException) {
+                _state.update { it.copy(stability = it.stability.copy(running = false)) }
+                throw e
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(stability = it.stability.copy(running = false), message = UiMessage.ERROR_GENERIC)
+                }
+            }
+        }
+    }
+
+    fun stopStabilityMonitor() {
+        stabilityJob?.cancel()
+        stabilityJob = null
+        _state.update { it.copy(stability = it.stability.copy(running = false)) }
+    }
+
+    private fun onStabilitySample(sample: ProbeSample, snapshot: NetworkSnapshot, dataSaverEnabled: Boolean) {
+        val fingerprint = NetworkFingerprint.of(snapshot)
+        if (stabilityFingerprint != null && stabilityFingerprint != fingerprint) {
+            stabilityChanges += 1
+        }
+        stabilityFingerprint = fingerprint
+        _state.update { state ->
+            val samples = state.stability.samples + sample
+            val assessment = StabilityClassifier.assess(samples, stabilityChanges)
+            val context = state.optimize.context
+            val validatedResolver = context?.let { ResolverRanker.recommended(it.resolverProbes) }
+            val privateDnsUsesValidated = validatedResolver != null &&
+                context.privateDns.hostname == validatedResolver.host
+            val signalWeak = state.signal?.let {
+                it.availability == SignalAvailability.AVAILABLE &&
+                    it.quality in setOf(SignalQuality.WEAK, SignalQuality.VERY_WEAK)
+            } ?: false
+            state.copy(
+                stability = state.stability.copy(
+                    samples = samples,
+                    assessment = assessment,
+                    suggestions = StabilityAdvisor.suggest(
+                        assessment = assessment,
+                        metered = snapshot.metered,
+                        dataSaverEnabled = dataSaverEnabled,
+                        hasValidatedResolver = validatedResolver != null,
+                        privateDnsUsesValidatedResolver = privateDnsUsesValidated,
+                        signalWeak = signalWeak,
+                    ),
+                    networkChanges = stabilityChanges,
+                ),
+            )
+        }
+    }
+
+    /** Recomputes the connection advisor from the latest snapshot, measurement and resolver probes. */
+    fun refreshAdvisor() {
+        _state.update { state ->
+            val context = state.optimize.context
+            state.copy(
+                advisor = ConnectionAdvisor.assess(
+                    ConnectionAdvisorInput(
+                        network = state.network,
+                        signal = state.signal,
+                        privateDns = context?.privateDns,
+                        resolverProbes = context?.resolverProbes ?: emptyList(),
+                        latencyMedianMillis = context?.baseline?.latencyMedianMillis
+                            ?: state.latency?.summary?.medianMillis,
                     ),
                 ),
             )
@@ -646,6 +821,8 @@ class AuroraViewModel(private val locator: ServiceLocator) : ViewModel() {
     private companion object {
         const val NETWORK_RECORD_INTERVAL_MS = 60_000L
         const val OPTIMIZER_DNS_HOSTS = 2
+        const val STABILITY_INTERVAL_MS = 3_000L
+        const val STABILITY_SAMPLES = 20
     }
 
     private fun AuroraUiState.toInsightInput() = InsightInput(

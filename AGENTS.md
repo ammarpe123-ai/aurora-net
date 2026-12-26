@@ -29,7 +29,7 @@ Kotlin + Compose, one module (`:app`), package `com.auroranet.app`. The primary 
 ```bash
 export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64   # JDK 17+ works
 export ANDROID_HOME=/opt/android-sdk                  # platform 35, build-tools 35.0.0
-./gradlew :app:testDebugUnitTest                      # 156 tests
+./gradlew :app:testDebugUnitTest                      # 235 tests
 ./gradlew :app:assembleDebug      # -> app/build/outputs/apk/debug/app-debug.apk
 ```
 
@@ -40,9 +40,25 @@ export ANDROID_HOME=/opt/android-sdk                  # platform 35, build-tools
 ```
 core/model, core/metrics, core/rules, core/validation, core/optimizer   pure Kotlin, JVM-tested
 data/connectivity, data/telephony, data/diagnostics, data/optimizer, data/local   Android adapters
-ui/theme, ui/components, ui/screens, ui/navigation, ui/AuroraViewModel.kt, ui/OptimizerUiState.kt, ui/UiText.kt
-res/values/strings.xml + res/values-fa/strings.xml      keep both in sync (391 keys, app_name untranslated)
+ui/theme, ui/components, ui/screens, ui/navigation, ui/AuroraViewModel.kt, ui/OptimizerUiState.kt,
+ui/StabilityUiState.kt, ui/UiText.kt
+res/values/strings.xml + res/values-fa/strings.xml      keep both in sync (app_name untranslated)
 ```
+
+2.0 additions worth knowing:
+
+- `core/optimizer/ResolverMeasurement.kt` — `ResolverAttempt`, `ResolverProbe` extensions,
+  `ResolverRanker` (aggregation, verdicts, ranking), `ResolverThresholds`.
+- `core/optimizer/DnsCache.kt` — bounded LRU + TTL cache for the app's own hostname lookups.
+- `core/optimizer/ProbePolicy.kt` — `ProbeReusePolicy` (same-network, 3 min, never after a transport or
+  VPN change) and `ProbeTimeoutPolicy` (1.5–6 s from the measured median).
+- `core/optimizer/ProbeBudget.kt` — daily probe-data ceiling decision + accumulation.
+- `core/rules/StabilityClassifier.kt` / `StabilityAdvisor.kt` — rolling-window classification with
+  explicit evidence, and the advice it justifies.
+- `core/rules/ConnectionAdvisor.kt` — honest link description + manual comparison advice.
+- `data/diagnostics/StabilityMonitorRunner.kt` — foreground-only sampling loop (1 TCP handshake/tick).
+- `ui/screens/StabilityScreen.kt`, `ui/screens/AdvisorScreen.kt` — the two new screens; both are in the
+  dashboard, not the bottom bar.
 
 ## The optimizer in one paragraph
 
@@ -54,6 +70,14 @@ the strongest system-wide lever; a DoT probe must pass before it is ever suggest
 often blocked and a bad hostname breaks DNS for every app.
 
 ## Conventions
+
+- New algorithms get a pure function plus a JVM test for every decision boundary (see
+  `ResolverRankerTest`, `StabilityClassifierTest`, `ProbeBudgetTest`, `ProbeReusePolicy` cases in
+  `ProbePolicyTest`). Do not add socket code without a pure core behind it.
+- Anything that samples the network must be bounded and cancellable: sample count, interval, byte and
+  time caps, and it must stop when the screen leaves the foreground.
+- Persian strings may use `٪` instead of `%%`; `LocalizationParityTest` normalises it before comparing
+  format arguments, so a real missing `%1$s` still fails the build.
 
 - All user-visible text lives in string resources; add English and Persian together.
 - Numbers shown to the user must come from a measurement or be `—`; never fabricate values.
@@ -83,6 +107,10 @@ often blocked and a bad hostname breaks DNS for every app.
   `performScrollToNode`.
 - Debug builds use `applicationIdSuffix = ".debug"`, so `adb shell am start` needs
   `com.auroranet.app.debug/com.auroranet.app.MainActivity`.
+- `StabilityScreen` starts sampling from `LifecycleResumeEffect`; the auto-start must pass
+  `restart = false` so a rotation does not wipe the window that was already measured.
+- `ResolverProbeClient` does blocking socket IO, so it is bounded by socket timeouts rather than
+  `withTimeout`; do not wrap it in `withTimeoutOrNull` and expect the socket to stop.
 - Do not launch `MainActivity` under Robolectric: `AuroraBackground` runs an infinite animation that
   keeps the paused looper busy forever. Compose individual screens instead (see `StartupSmokeTest`).
 
@@ -97,3 +125,6 @@ grep -rn "Settings.Global.put\|VpnService\|startActivityForResult" app/src/main 
 
 The service command must print nothing. The `Settings.Global.put` grep must print nothing either: the
 app reads settings and opens screens, it never writes them.
+
+Probe cost accounting lives in `ProbeBudget`/`ProbeUsageRepository`; if you add a new probe path, feed
+its measured bytes into `locator.probeUsage.record(...)` or the budget silently under-counts.

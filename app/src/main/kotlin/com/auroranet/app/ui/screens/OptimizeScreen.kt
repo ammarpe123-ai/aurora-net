@@ -35,6 +35,8 @@ import com.auroranet.app.core.optimizer.MetricKind
 import com.auroranet.app.core.optimizer.OptimizerContext
 import com.auroranet.app.core.optimizer.OutcomeVerdict
 import com.auroranet.app.core.optimizer.RecommendedAction
+import com.auroranet.app.core.optimizer.ResolverProbe
+import com.auroranet.app.core.optimizer.ResolverRanker
 import com.auroranet.app.core.optimizer.SettingTarget
 import com.auroranet.app.ui.ActionStatus
 import com.auroranet.app.ui.AuroraUiState
@@ -57,6 +59,8 @@ import com.auroranet.app.ui.formatDecimal
 import com.auroranet.app.ui.formatPercent
 import com.auroranet.app.ui.limitNoteText
 import com.auroranet.app.ui.metricKindLabel
+import com.auroranet.app.ui.outcomeNarrativeLabel
+import com.auroranet.app.ui.resolverVerdictLabel
 import com.auroranet.app.ui.privateDnsModeLabel
 import com.auroranet.app.ui.resolverProviderLabel
 import com.auroranet.app.ui.statusLabel
@@ -79,6 +83,7 @@ fun OptimizeScreen(
     onApplyAction: (RecommendedAction) -> Unit,
     onVerify: () -> Unit,
     onUndo: () -> Unit,
+    onProbeAgain: () -> Unit,
     onDismissOnboarding: () -> Unit,
 ) {
     val optimize = state.optimize
@@ -152,6 +157,17 @@ fun OptimizeScreen(
 
         if (context != null) {
             item { MeasurementCard(context) }
+            if (context.resolverProbes.isNotEmpty()) {
+                item {
+                    ResolverRankingCard(
+                        context = context,
+                        probesReused = optimize.probesReused,
+                        cacheHits = state.dnsCache?.hits,
+                        cacheLookups = state.dnsCache?.lookups,
+                        onProbeAgain = onProbeAgain,
+                    )
+                }
+            }
         }
 
         val plan = optimize.plan
@@ -388,7 +404,7 @@ private fun VerificationBlock(verification: OptimizerVerification) {
         OutcomeVerdict.NO_CHANGE -> MaterialTheme.colorScheme.onSurfaceVariant
         OutcomeVerdict.INCONCLUSIVE -> MaterialTheme.colorScheme.onSurfaceVariant
     }
-    StatusPill(text = verdictLabel(verification.verdict), color = verdictColor)
+    StatusPill(text = outcomeNarrativeLabel(verification.narrative), color = verdictColor)
     Spacer(Modifier.height(10.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
         Spacer(Modifier.weight(1f))
@@ -472,3 +488,90 @@ private fun LimitsCard(limits: List<LimitNote>) {
 @Composable
 private fun metricMillis(value: Double?): String =
     if (value == null) "—" else "${formatDecimal(value, 0)} ${stringResource(R.string.unit_ms)}"
+
+/**
+ * Shows every encrypted-DNS candidate with the evidence behind its verdict: how many attempts answered,
+ * median and P95 query round trip, and the TLS handshake cost measured separately. The current system
+ * lookup median is shown next to it so the comparison is visible instead of implied.
+ */
+@Composable
+private fun ResolverRankingCard(
+    context: OptimizerContext,
+    probesReused: Boolean,
+    cacheHits: Int?,
+    cacheLookups: Int?,
+    onProbeAgain: () -> Unit,
+) {
+    val ranked = ResolverRanker.rank(context.resolverProbes)
+    GlassCard(modifier = Modifier.fillMaxWidth()) {
+        SectionHeader(
+            title = stringResource(R.string.dns_ranking_title),
+            subtitle = stringResource(R.string.dns_ranking_subtitle),
+        )
+        Spacer(Modifier.height(8.dp))
+        KeyValueRow(
+            label = stringResource(R.string.dns_ranking_system_baseline),
+            value = metricMillis(context.baseline.dnsMedianMillis),
+        )
+        Spacer(Modifier.height(4.dp))
+        ranked.forEach { probe -> ResolverRow(probe) }
+        if (probesReused) {
+            Spacer(Modifier.height(8.dp))
+            InfoNote(text = stringResource(R.string.dns_ranking_reused), tone = StatusCaution)
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(onClick = onProbeAgain, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.optimize_probe_again))
+            }
+        }
+        if (cacheHits != null && cacheLookups != null && cacheLookups > 0) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.optimize_dns_cache_note, cacheHits.toString(), cacheLookups.toString()),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = stringResource(R.string.advisor_encrypted_dns_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun ResolverRow(probe: ResolverProbe) {
+    val verdict = ResolverRanker.verdict(probe)
+    val color = when (verdict) {
+        com.auroranet.app.core.optimizer.ResolverVerdict.VALIDATED -> StatusPositive
+        com.auroranet.app.core.optimizer.ResolverVerdict.SLOW -> StatusCaution
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "${resolverProviderLabel(probe.providerId)} · ${probe.host}",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(8.dp))
+        StatusPill(text = resolverVerdictLabel(verdict), color = color, dot = false)
+    }
+    KeyValueRow(
+        label = stringResource(R.string.dns_ranking_success),
+        value = stringResource(R.string.dns_ranking_attempts, probe.successes.toString(), probe.attempts.toString()),
+    )
+    KeyValueRow(label = stringResource(R.string.metric_median), value = metricMillis(probe.rttMillis))
+    KeyValueRow(
+        label = stringResource(R.string.dns_ranking_p95),
+        value = metricMillis(probe.p95Millis ?: probe.rttMillis),
+    )
+    probe.handshakeMillis?.let { handshake ->
+        KeyValueRow(label = stringResource(R.string.dns_ranking_handshake), value = metricMillis(handshake))
+    }
+    Spacer(Modifier.height(6.dp))
+}

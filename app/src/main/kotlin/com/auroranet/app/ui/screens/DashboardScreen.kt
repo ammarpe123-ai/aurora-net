@@ -18,9 +18,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -66,6 +68,8 @@ fun DashboardScreen(
     onOpenSpeed: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenInsights: () -> Unit,
+    onOpenStability: () -> Unit,
+    onOpenAdvisor: () -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -146,6 +150,25 @@ fun DashboardScreen(
                     subtitle = stringResource(R.string.speed_card_subtitle),
                     icon = { Icon(Icons.Rounded.Speed, contentDescription = null, tint = AuroraViolet) },
                     onClick = onOpenSpeed,
+                )
+            }
+        }
+
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ActionCard(
+                    modifier = Modifier.weight(1f),
+                    title = stringResource(R.string.stability_title),
+                    subtitle = stringResource(R.string.stability_card_subtitle),
+                    icon = { Icon(Icons.Rounded.Timeline, contentDescription = null, tint = AuroraTeal) },
+                    onClick = onOpenStability,
+                )
+                ActionCard(
+                    modifier = Modifier.weight(1f),
+                    title = stringResource(R.string.advisor_title),
+                    subtitle = stringResource(R.string.advisor_card_subtitle),
+                    icon = { Icon(Icons.Rounded.Explore, contentDescription = null, tint = AuroraViolet) },
+                    onClick = onOpenAdvisor,
                 )
             }
         }

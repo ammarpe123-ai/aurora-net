@@ -4,7 +4,7 @@
 
 ### JVM unit tests — `./gradlew testDebugUnitTest`
 
-156 tests in the debug variant, no device required. They cover the parts where a wrong number or a
+235 tests in the debug variant, no device required. They cover the parts where a wrong number or a
 wrong claim would mislead the user.
 
 | File | Covers |
@@ -12,6 +12,15 @@ wrong claim would mislead the user.
 | `core/optimizer/OptimizerEngineTest.kt` | offline/airplane plans, VPN coexistence (limit + plan shape), slow DNS, DNS failures, "no meaningful gain", blocked port 853 (no hostname suggested), pinned-to-broken resolver, "turn Private DNS back to automatic", already-best provider, unvalidated network ordering, Data Saver on/off, permission offer, no-telephony path, weak-signal network-mode advice, 5G suppression, the invariant that no `AUTOMATIC` action targets a system setting, and the automatic validation action |
 | `core/optimizer/PrivateDnsPlannerTest.kt` | best-validated selection, "no probe data ≠ everything blocked", the 25 % + 20 ms gain rule at its boundaries, failure-over-latency priority, switch/keep/turn-off decisions |
 | `core/optimizer/OutcomeEvaluatorTest.kt` | improved/worse/no-change/unknown, noise floors for ms and failure rate, missing data, mixed verdicts, inconclusive verdicts |
+| `core/optimizer/OutcomeNarrativeTest.kt` | the user-facing wording: measured improvement, no measurable improvement, regression, mixed, inconclusive — a noisy delta can never be reported as a win |
+| `core/optimizer/ResolverRankerTest.kt` | repeated-probe aggregation: median/P95/handshake, success rate, timeout count, `VALIDATED`/`SLOW`/`UNSTABLE`/`HOSTNAME_MISMATCH`/`UNREACHABLE`/`NOT_MEASURED`, ranking order, "one lucky answer is not a recommendation", legacy single-shot probes |
+| `core/optimizer/DnsCacheTest.kt` | hit/miss counters, TTL expiry, failures never cached, host normalisation, LRU eviction, hit rate |
+| `core/optimizer/ProbePolicyTest.kt` | probe reuse only on the same network fingerprint within the TTL, never after a transport/VPN change, a forced fresh run or a backwards clock; adaptive timeout bounds and the NaN/negative paths |
+| `core/optimizer/ProbeBudgetTest.kt` | unmetered bypass, allowance, "would exceed" block, zero remaining instead of a negative, day rollover, no-budget-set, accumulation and negative input |
+| `core/rules/StabilityClassifierTest.kt` | collecting threshold, stable window, degraded/unstable by median, jitter and failure rate, network-change evidence, trend halves with a noise floor, empty window is never "stable" |
+| `core/rules/StabilityAdvisorTest.kt` | no advice for stable/collecting windows, refresh-first on failures, DNS advice only with a validated resolver that is not in use, Data Saver only when metered and off, weak-signal advice ordering |
+| `core/rules/ConnectionAdvisorTest.kt` | offline, disconnected, cellular/Wi-Fi/VPN reporting, metered/unmetered, validation, link estimate and signal "unavailable" instead of guesses, comparison only when both transports exist, data-cost disclosure, broken Private DNS before link comparison |
+| `LocalizationParityTest.kt` | every key exists in both locales (`app_name` excepted), format arguments match per key, no blank string, the 2.0 features are translated |
 | `core/optimizer/SettingVerifierTest.kt` | read-back of Private DNS (matching, unchanged, unreadable), automatic-mode confirmation, Data Saver state, granted/denied permission, measurement-only confirmation for radio refresh, targets with no readable value |
 | `core/optimizer/RollbackCaptureTest.kt` | undo target is captured before the change and survives re-runs, a reverted setting clears the pending undo, an unreadable value is never offered as a restore target, a confirmed restore spends the plan, hostname changes are captured with their hostname |
 | `core/optimizer/ResolverCatalogTest.kt` | catalog integrity (unique, scheme-free, lowercase hostnames), provider lookup normalisation, custom hostnames, probe-target de-duplication |
@@ -23,8 +32,8 @@ wrong claim would mislead the user.
 | `data/HistoryCodecTest.kt` | JSON round trip, corrupt payloads, probe presets, DNS target parsing |
 | `ui/FormattingTest.kt` | number/unit formatting and null handling |
 | `testDebug/.../SettingIntentsTest.kt` | Robolectric: every settings target offers a screen whose fallback chain ends on app Settings, the permission target produces no intent, every candidate carries `FLAG_ACTIVITY_NEW_TASK` (a non-Activity context would otherwise fail and be misreported), documented public actions are first, Data Saver prefers the AOSP action, a target with no screen reports failure |
-| `testDebug/.../OptimizeStringsTest.kt` | Robolectric: every `ActionReason`, `LimitNote`, `ActionStatus`, `Capability`, `AssessStep`, `MetricKind`, `OutcomeVerdict`, `PrivateDnsMode` and resolver provider renders through the real resource pipeline — a missing format argument would otherwise crash only on the network condition that reaches that branch |
-| `testDebug/.../StartupSmokeTest.kt` | Robolectric: the service locator builds; the Optimize screen composes before the first run; it renders a real plan (action card, measured values, VPN limit); the Network screen composes |
+| `testDebug/.../OptimizeStringsTest.kt` | Robolectric: every `ActionReason`, `LimitNote`, `ActionStatus`, `Capability`, `AssessStep`, `MetricKind`, `OutcomeVerdict`, `OutcomeNarrative`, `ResolverVerdict`, `StabilityState`, `StabilityTrend`, `StabilitySignal`, `StabilityAdvice`, `AdvisorNote`, `AdvisorRecommendation`, `UiMessage`, `PrivateDnsMode` and resolver provider renders through the real resource pipeline — a missing format argument would otherwise crash only on the network condition that reaches that branch |
+| `testDebug/.../StartupSmokeTest.kt` | Robolectric: the service locator builds; the Optimize screen composes before the first run; it renders a real plan (action card, measured values, VPN limit); the Stability screen composes a measured window; the Advisor screen composes with no measurement; the Network screen composes |
 
 Run a single class:
 
@@ -42,6 +51,8 @@ needs a device or emulator with API 26+.
 ### What is deliberately not automated
 
 - No test performs real network I/O: results would depend on the CI network and make the suite flaky.
+  `ResolverProbeClient` and `StabilityMonitorRunner` are therefore untested by the suite; what they feed
+  (`ResolverRanker`, `StabilityClassifier`, `ProbeBudget`, `ProbeReusePolicy`) is pure and fully tested.
   Probe *logic* is tested at the pure-function level (`DnsWireQuery`, planners, evaluators); the socket
   code is bounded and defensive by construction.
 - No test asserts that a system setting changed: that would require a device plus permission to write

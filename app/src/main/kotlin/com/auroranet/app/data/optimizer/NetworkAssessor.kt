@@ -7,6 +7,7 @@ import com.auroranet.app.core.optimizer.AssessStep
 import com.auroranet.app.core.optimizer.BaselineMeasurement
 import com.auroranet.app.core.optimizer.OptimizerContext
 import com.auroranet.app.core.optimizer.PrivateDnsState
+import com.auroranet.app.core.optimizer.ProbeTimeoutPolicy
 import com.auroranet.app.core.optimizer.ResolverCatalog
 import com.auroranet.app.core.optimizer.ResolverProbe
 import com.auroranet.app.data.diagnostics.DnsBenchmark
@@ -34,12 +35,17 @@ class NetworkAssessor(
         apiLevel: Int,
         dnsHosts: List<String>,
         endpoint: ProbeEndpoint,
+        reuseProbes: List<ResolverProbe>? = null,
         onStep: (AssessStep) -> Unit = {},
     ): OptimizerContext {
         onStep(AssessStep.READING_SETTINGS)
         val privateDns = system.privateDns()
         val baseline = measure(network, dnsHosts, endpoint, onStep)
-        val probes = probeResolvers(privateDns.hostname, onStep)
+        val probes = reuseProbes ?: run {
+            // The timeout follows the round trip the app just measured: no fixed guess on a slow link.
+            val probeTimeout = ProbeTimeoutPolicy.timeoutMillis(baseline.latencyMedianMillis)
+            probeResolvers(privateDns.hostname, probeTimeout, onStep)
+        }
         onStep(AssessStep.DONE)
         return OptimizerContext(
             apiLevel = apiLevel,
@@ -103,6 +109,7 @@ class NetworkAssessor(
 
     private suspend fun probeResolvers(
         currentHostname: String?,
+        timeoutMillis: Int,
         onStep: (AssessStep) -> Unit,
     ): List<ResolverProbe> {
         onStep(AssessStep.RESOLVER_PROBES)
@@ -115,6 +122,7 @@ class NetworkAssessor(
                         resolvers.probe(
                             candidate = candidate,
                             isCurrentSetting = current != null && candidate.host == current,
+                            timeoutMillis = timeoutMillis,
                         )
                     }
                 }

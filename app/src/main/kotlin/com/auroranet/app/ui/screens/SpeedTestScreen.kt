@@ -240,6 +240,22 @@ fun SpeedTestScreen(
             }
         }
 
+        if (state.network?.metered == true) {
+            item {
+                InfoNote(
+                    text = stringResource(
+                        R.string.speed_budget_note,
+                        formatBytes(state.probeUsage.bytes),
+                        if (state.settings.dailyProbeBudgetMb <= 0) {
+                            stringResource(R.string.budget_unlimited)
+                        } else {
+                            stringResource(R.string.settings_probe_budget_value, state.settings.dailyProbeBudgetMb)
+                        },
+                    ),
+                    tone = StatusCaution,
+                )
+            }
+        }
         item { InfoNote(text = stringResource(R.string.speed_no_default_note), tone = StatusCaution) }
         item { InfoNote(text = stringResource(R.string.speed_method_note)) }
     }

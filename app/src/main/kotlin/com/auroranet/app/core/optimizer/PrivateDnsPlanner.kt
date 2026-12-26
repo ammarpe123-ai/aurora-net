@@ -30,13 +30,12 @@ object OptimizerThresholds {
 /**
  * Decides whether Android's Private DNS setting is worth changing, using only measurements made on
  * the current network. The rule that matters most: never suggest a hostname when the network blocked
- * every encrypted resolver, because that would break name resolution instead of fixing it.
+ * every encrypted resolver, because that would break name resolution instead of fixing it. A provider
+ * that only answered part of its attempts is treated the same way as one that never answered.
  */
 object PrivateDnsPlanner {
 
-    fun bestValidated(probes: List<ResolverProbe>): ResolverProbe? = probes
-        .filter { it.reachable && it.rttMillis != null }
-        .minByOrNull { it.rttMillis ?: Double.MAX_VALUE }
+    fun bestValidated(probes: List<ResolverProbe>): ResolverProbe? = ResolverRanker.recommended(probes)
 
     fun decide(
         state: PrivateDnsState,
@@ -98,13 +97,18 @@ object PrivateDnsPlanner {
             )
         }
         if (dnsMedianMillis != null && dnsMedianMillis >= OptimizerThresholds.DNS_SLOW_MS) {
-            return PrivateDnsDecision.SwitchTo(
-                host = best.host,
-                providerId = best.providerId,
-                reason = ActionReason.DNS_SLOW,
-                measuredValue = dnsMedianMillis,
-                threshold = OptimizerThresholds.DNS_SLOW_MS,
-            )
+            // Slow lookups only justify a switch when the validated provider is actually faster here.
+            return if (best.rttMillis != null && isMeaningfullyFaster(dnsMedianMillis, best.rttMillis)) {
+                PrivateDnsDecision.SwitchTo(
+                    host = best.host,
+                    providerId = best.providerId,
+                    reason = ActionReason.DNS_SLOW,
+                    measuredValue = dnsMedianMillis,
+                    threshold = OptimizerThresholds.DNS_SLOW_MS,
+                )
+            } else {
+                PrivateDnsDecision.Keep(ActionReason.NOTHING_TO_CHANGE, dnsMedianMillis)
+            }
         }
         if (dnsMedianMillis != null && best.rttMillis != null && isMeaningfullyFaster(dnsMedianMillis, best.rttMillis)) {
             return PrivateDnsDecision.SwitchTo(

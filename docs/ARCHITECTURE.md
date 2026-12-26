@@ -158,7 +158,15 @@ Everything is user-initiated, cancellable, and bounded by bytes and time.
 | `data/diagnostics/DnsBenchmark.kt` | `DnsResolver` (29+) or `InetAddress` fallback |
 | `data/diagnostics/SpeedTestRunner.kt` | Bounded download/upload with byte and time caps |
 | `data/optimizer/SystemNetworkSettings.kt` | Read-only Private DNS / airplane / Data Saver access |
-| `data/optimizer/ResolverProbeClient.kt` | DoT reachability probe with certificate + hostname checks |
+| `data/optimizer/ResolverProbeClient.kt` | Repeated DoT probes (up to 3 sessions, warm + measured query) with certificate/hostname checks, adaptive timeout, capped concurrency, byte accounting and the DNS cache |
+| `core/optimizer/ResolverMeasurement.kt` | `ResolverRanker`: aggregates attempts into median/P95/handshake/success rate, assigns `VALIDATED`/`SLOW`/`UNSTABLE`/`HOSTNAME_MISMATCH`/`UNREACHABLE`, ranks candidates |
+| `core/optimizer/DnsCache.kt` | Bounded LRU + TTL cache for the app's own hostname lookups (never used by the benchmark) |
+| `core/optimizer/ProbePolicy.kt` | `ProbeReusePolicy` (same fingerprint + 3 min, opt-out with "Probe again") and `ProbeTimeoutPolicy` (adaptive 1.5–6 s) |
+| `core/optimizer/ProbeBudget.kt` | Daily probe-data ceiling; `ProbeUsageRepository` persists the measured byte count |
+| `core/rules/StabilityClassifier.kt` | Rolling window → stable/degraded/unstable + trend, with measured evidence per threshold |
+| `core/rules/StabilityAdvisor.kt` | Suggestions justified by that window only |
+| `core/rules/ConnectionAdvisor.kt` | Honest link description; offers a manual comparison, never a switch |
+| `data/diagnostics/StabilityMonitorRunner.kt` | Foreground-only sampling loop, bounded sample count, cancellable |
 | `data/optimizer/NetworkAssessor.kt` | Composes the measurement pass and the probe set into `OptimizerContext` |
 | `data/optimizer/SettingIntents.kt` | Opens the exact Android screen, with documented fallbacks |
 | `data/local/Stores.kt` | DataStore settings + history (JSON array, cap 200) |
@@ -167,6 +175,23 @@ Everything is user-initiated, cancellable, and bounded by bytes and time.
 | `ui/UiText.kt` | Localised labels and pure formatters |
 | `ui/navigation/AuroraRoot.kt` | Scaffold, bottom bar (Optimize first), routes, permission launcher, resume hook |
 | `ui/screens/OptimizeScreen.kt` | The primary flow, action cards, before/after block, limits card |
+
+### Stability monitor
+
+```mermaid
+flowchart LR
+    SCREEN[StabilityScreen] -- resume --> VM[startStabilityMonitor]
+    VM --> RUN[StabilityMonitorRunner]
+    RUN -- 1 TCP handshake / 3 s --> TARGET[1.1.1.1:443]
+    RUN --> VM
+    VM --> CLS[StabilityClassifier]
+    CLS --> ADV[StabilityAdvisor]
+    ADV --> SCREEN
+    SCREEN -- pause --> VM[stopStabilityMonitor]
+```
+
+The window is capped at 20 samples. The classification needs 4 samples; below that it reports
+`COLLECTING` and says so, which is the difference between "stable" and "no data yet".
 
 ## Data flows
 

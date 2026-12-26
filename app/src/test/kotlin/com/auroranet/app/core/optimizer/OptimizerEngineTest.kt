@@ -170,6 +170,31 @@ class OptimizerEngineTest {
     }
 
     @Test
+    fun `an unreliable provider is reported as unstable instead of blocked`() {
+        val plan = OptimizerEngine.plan(
+            context(
+                dnsMedian = 400.0,
+                probes = listOf(
+                    ResolverProbe(
+                        host = "1dot1dot1dot1.cloudflare-dns.com",
+                        providerId = "cloudflare",
+                        reachable = true,
+                        rttMillis = 30.0,
+                        attempts = 3,
+                        successes = 1,
+                        timeouts = 2,
+                    ),
+                ),
+            ),
+        )
+
+        assertNull(plan.primary)
+        assertTrue(plan.limits.contains(LimitNote.RESOLVER_UNSTABLE))
+        assertTrue(!plan.limits.contains(LimitNote.PORT_853_BLOCKED))
+        assertEquals(ActionReason.NO_RESOLVER_VALIDATED, plan.actions.last().reason)
+    }
+
+    @Test
     fun `device pinned to a broken resolver is told to go back to automatic`() {
         val plan = OptimizerEngine.plan(
             context(

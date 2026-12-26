@@ -15,6 +15,8 @@ data class AuroraSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val keepHistory: Boolean = true,
     val onboardingSeen: Boolean = false,
+    /** Daily ceiling for the app's own probe traffic on a metered link; 0 means no ceiling. */
+    val dailyProbeBudgetMb: Int = DEFAULT_DAILY_PROBE_BUDGET_MB,
 ) {
     companion object {
         const val MIN_SAMPLES = 3
@@ -23,11 +25,15 @@ data class AuroraSettings(
         const val MAX_SPEED_MB = 50
         const val MIN_SPEED_SECONDS = 5
         const val MAX_SPEED_SECONDS = 60
+        const val DEFAULT_DAILY_PROBE_BUDGET_MB = 20
+        const val MIN_DAILY_PROBE_BUDGET_MB = 0
+        const val MAX_DAILY_PROBE_BUDGET_MB = 500
     }
 
     fun sanitized(): AuroraSettings = copy(
         sampleCount = sampleCount.coerceIn(MIN_SAMPLES, MAX_SAMPLES),
         speedMaxMegabytes = speedMaxMegabytes.coerceIn(MIN_SPEED_MB, MAX_SPEED_MB),
         speedMaxSeconds = speedMaxSeconds.coerceIn(MIN_SPEED_SECONDS, MAX_SPEED_SECONDS),
+        dailyProbeBudgetMb = dailyProbeBudgetMb.coerceIn(MIN_DAILY_PROBE_BUDGET_MB, MAX_DAILY_PROBE_BUDGET_MB),
     )
 }

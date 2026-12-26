@@ -60,6 +60,7 @@ import com.auroranet.app.data.optimizer.SettingIntents
 import com.auroranet.app.ui.AuroraViewModel
 import com.auroranet.app.ui.components.AuroraBackground
 import com.auroranet.app.ui.messageText
+import com.auroranet.app.ui.screens.AdvisorScreen
 import com.auroranet.app.ui.screens.DashboardScreen
 import com.auroranet.app.ui.screens.DiagnosticsScreen
 import com.auroranet.app.ui.screens.HistoryScreen
@@ -68,6 +69,7 @@ import com.auroranet.app.ui.screens.OptimizeScreen
 import com.auroranet.app.ui.screens.SettingsScreen
 import com.auroranet.app.ui.screens.SignalScreen
 import com.auroranet.app.ui.screens.SpeedTestScreen
+import com.auroranet.app.ui.screens.StabilityScreen
 import com.auroranet.app.ui.theme.isAuroraDark
 
 object Routes {
@@ -79,6 +81,8 @@ object Routes {
     const val SETTINGS = "settings"
     const val SPEED = "speed"
     const val HISTORY = "history"
+    const val STABILITY = "stability"
+    const val ADVISOR = "advisor"
 }
 
 private data class BottomItem(val route: String, val labelRes: Int, val icon: ImageVector)
@@ -150,7 +154,7 @@ fun AuroraRoot(viewModel: AuroraViewModel) {
                 composable(Routes.OPTIMIZE) {
                     OptimizeScreen(
                         state = state,
-                        onOptimize = viewModel::runOptimizer,
+                        onOptimize = { viewModel.runOptimizer() },
                         onApplyAction = { action ->
                             if (action.target == SettingTarget.PHONE_PERMISSION) {
                                 viewModel.onSettingActionOpened(action, opened = true)
@@ -165,6 +169,7 @@ fun AuroraRoot(viewModel: AuroraViewModel) {
                             val opened = SettingIntents.open(context, SettingTarget.PRIVATE_DNS)
                             viewModel.beginPrivateDnsRollback(opened)
                         },
+                        onProbeAgain = { viewModel.runOptimizer(forceFreshProbes = true) },
                         onDismissOnboarding = { viewModel.updateSettings { it.copy(onboardingSeen = true) } },
                     )
                 }
@@ -176,6 +181,8 @@ fun AuroraRoot(viewModel: AuroraViewModel) {
                         onOpenSpeed = { navController.navigate(Routes.SPEED) },
                         onOpenHistory = { navController.navigate(Routes.HISTORY) },
                         onOpenInsights = { navController.navigateTopLevel(Routes.INSIGHTS) },
+                        onOpenStability = { navController.navigate(Routes.STABILITY) },
+                        onOpenAdvisor = { navController.navigate(Routes.ADVISOR) },
                     )
                 }
                 composable(Routes.SIGNAL) {
@@ -208,6 +215,23 @@ fun AuroraRoot(viewModel: AuroraViewModel) {
                     )
                 }
                 composable(Routes.INSIGHTS) { InsightsScreen(state) }
+                composable(Routes.STABILITY) {
+                    StabilityScreen(
+                        state = state,
+                        onStart = { viewModel.startStabilityMonitor() },
+                        onResume = { viewModel.startStabilityMonitor(restart = false) },
+                        onStop = viewModel::stopStabilityMonitor,
+                        onOpenOptimizer = { navController.navigateTopLevel(Routes.OPTIMIZE) },
+                    )
+                }
+                composable(Routes.ADVISOR) {
+                    AdvisorScreen(
+                        state = state,
+                        onRefresh = viewModel::refreshAdvisor,
+                        onOpenSpeed = { navController.navigate(Routes.SPEED) },
+                        onOpenStability = { navController.navigate(Routes.STABILITY) },
+                    )
+                }
                 composable(Routes.HISTORY) {
                     HistoryScreen(
                         state = state,
@@ -233,6 +257,7 @@ private fun AuroraBottomBar(currentRoute: String, onNavigate: (String) -> Unit) 
     val selectedRoute = when (currentRoute) {
         Routes.SPEED -> Routes.TESTS
         Routes.HISTORY -> Routes.SETTINGS
+        Routes.STABILITY, Routes.ADVISOR -> Routes.DASHBOARD
         else -> currentRoute
     }
     Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)) {

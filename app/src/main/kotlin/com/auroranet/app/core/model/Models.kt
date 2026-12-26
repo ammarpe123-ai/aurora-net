@@ -21,6 +21,8 @@ data class NetworkSnapshot(
     val cellularGeneration: String? = null,
     val downstreamKbps: Int? = null,
     val upstreamKbps: Int? = null,
+    /** Transports Android currently reports as available, not only the default one. */
+    val availableTransports: Set<Transport> = emptySet(),
 ) {
     val status: ConnectionStatus
         get() = NetworkStatusMapper.map(this)

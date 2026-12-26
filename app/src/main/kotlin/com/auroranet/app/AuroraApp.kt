@@ -6,7 +6,9 @@ import com.auroranet.app.data.connectivity.ConnectivityRepository
 import com.auroranet.app.data.diagnostics.DnsBenchmark
 import com.auroranet.app.data.diagnostics.LatencyProbe
 import com.auroranet.app.data.diagnostics.SpeedTestRunner
+import com.auroranet.app.data.diagnostics.StabilityMonitorRunner
 import com.auroranet.app.data.local.HistoryRepository
+import com.auroranet.app.data.local.ProbeUsageRepository
 import com.auroranet.app.data.local.SettingsRepository
 import com.auroranet.app.data.optimizer.NetworkAssessor
 import com.auroranet.app.data.optimizer.ResolverProbeClient
@@ -22,11 +24,14 @@ class ServiceLocator(context: Context) {
     val speed: SpeedTestRunner = SpeedTestRunner()
     val settings: SettingsRepository = SettingsRepository(context)
     val history: HistoryRepository = HistoryRepository(context)
+    val probeUsage: ProbeUsageRepository = ProbeUsageRepository(context)
     val systemNetwork: SystemNetworkSettings = SystemNetworkSettings(context)
+    val resolverProbes: ResolverProbeClient = ResolverProbeClient()
+    val stability: StabilityMonitorRunner = StabilityMonitorRunner(latency)
     val assessor: NetworkAssessor = NetworkAssessor(
         dns = dns,
         latency = latency,
-        resolvers = ResolverProbeClient(),
+        resolvers = resolverProbes,
         system = systemNetwork,
     )
 }

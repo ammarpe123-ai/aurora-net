@@ -8,12 +8,31 @@ import com.auroranet.app.core.optimizer.AssessStep
 import com.auroranet.app.core.optimizer.Capability
 import com.auroranet.app.core.optimizer.LimitNote
 import com.auroranet.app.core.optimizer.MetricKind
+import com.auroranet.app.core.optimizer.OutcomeNarrative
 import com.auroranet.app.core.optimizer.OutcomeVerdict
+import com.auroranet.app.core.optimizer.ResolverVerdict
 import com.auroranet.app.core.optimizer.PrivateDnsMode
 import com.auroranet.app.core.optimizer.RecommendedAction
 import com.auroranet.app.core.optimizer.ResolverCatalog
 import com.auroranet.app.core.optimizer.SettingTarget
+import com.auroranet.app.core.rules.AdvisorNote
+import com.auroranet.app.core.rules.AdvisorRecommendation
+import com.auroranet.app.core.rules.StabilityAdvice
+import com.auroranet.app.core.rules.StabilitySignal
+import com.auroranet.app.core.rules.StabilityState
+import com.auroranet.app.core.rules.StabilityTrend
 import com.auroranet.app.ui.ActionStatus
+import com.auroranet.app.ui.UiMessage
+import com.auroranet.app.ui.advisorNoteLabel
+import com.auroranet.app.ui.advisorRecommendationLabel
+import com.auroranet.app.ui.messageText
+import com.auroranet.app.ui.outcomeNarrativeLabel
+import com.auroranet.app.ui.resolverVerdictLabel
+import com.auroranet.app.ui.stabilityAdviceBody
+import com.auroranet.app.ui.stabilityAdviceTitle
+import com.auroranet.app.ui.stabilitySignalLabel
+import com.auroranet.app.ui.stabilityStateLabel
+import com.auroranet.app.ui.stabilityTrendLabel
 import com.auroranet.app.ui.actionBody
 import com.auroranet.app.ui.actionStatusLabel
 import com.auroranet.app.ui.actionSteps
@@ -113,6 +132,18 @@ class OptimizeStringsTest {
                 AssessStep.entries.forEach { rendered += assessStepLabel(it) }
                 MetricKind.entries.forEach { rendered += metricKindLabel(it) }
                 OutcomeVerdict.entries.forEach { rendered += verdictLabel(it) }
+                OutcomeNarrative.entries.forEach { rendered += outcomeNarrativeLabel(it) }
+                ResolverVerdict.entries.forEach { rendered += resolverVerdictLabel(it) }
+                StabilityState.entries.forEach { rendered += stabilityStateLabel(it) }
+                StabilityTrend.entries.forEach { rendered += stabilityTrendLabel(it) }
+                StabilitySignal.entries.forEach { rendered += stabilitySignalLabel(it) }
+                StabilityAdvice.entries.forEach {
+                    rendered += stabilityAdviceTitle(it)
+                    rendered += stabilityAdviceBody(it, 42.0)
+                }
+                AdvisorNote.entries.forEach { rendered += advisorNoteLabel(it) }
+                AdvisorRecommendation.entries.forEach { rendered += advisorRecommendationLabel(it) }
+                UiMessage.entries.forEach { rendered += messageText(it) }
                 PrivateDnsMode.entries.forEach { rendered += privateDnsModeLabel(it, "dns.google") }
                 rendered += privateDnsModeLabel(PrivateDnsMode.UNKNOWN, null)
                 ResolverCatalog.candidates.forEach { rendered += resolverProviderLabel(it.providerId) }

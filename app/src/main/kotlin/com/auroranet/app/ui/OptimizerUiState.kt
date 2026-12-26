@@ -4,6 +4,8 @@ import com.auroranet.app.core.optimizer.ActionId
 import com.auroranet.app.core.optimizer.AssessStep
 import com.auroranet.app.core.optimizer.BaselineMeasurement
 import com.auroranet.app.core.optimizer.MetricComparison
+import com.auroranet.app.core.optimizer.NetworkFingerprint
+import com.auroranet.app.core.optimizer.OutcomeNarrative
 import com.auroranet.app.core.optimizer.OptimizerContext
 import com.auroranet.app.core.optimizer.OptimizerPlan
 import com.auroranet.app.core.optimizer.OutcomeVerdict
@@ -50,6 +52,7 @@ data class OptimizerVerification(
     val after: BaselineMeasurement,
     val comparisons: List<MetricComparison>,
     val verdict: OutcomeVerdict,
+    val narrative: OutcomeNarrative,
 )
 
 data class OptimizeUiState(
@@ -62,6 +65,11 @@ data class OptimizeUiState(
     val verification: OptimizerVerification? = null,
     val rollback: RollbackPlan = RollbackPlan(),
     val message: UiMessage? = null,
+    /** When the resolver probes behind [context] were measured, so a re-run can reuse them. */
+    val probedAtMillis: Long = 0L,
+    val probeFingerprint: NetworkFingerprint? = null,
+    /** True when this run reused earlier probe results instead of probing again. */
+    val probesReused: Boolean = false,
 ) {
     fun recordFor(id: ActionId): ActionRecord? = records.lastOrNull { it.id == id }
 

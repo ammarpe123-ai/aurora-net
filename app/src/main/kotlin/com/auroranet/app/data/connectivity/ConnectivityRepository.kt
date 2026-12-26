@@ -86,7 +86,8 @@ class ConnectivityRepository(private val context: Context) {
 
         val vpn = caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) || isVpnPresent(cm)
         val transport = primaryTransport(caps)
-        val underlying = if (vpn) underlyingTransports(cm) else emptySet()
+        val available = availableTransports(cm)
+        val underlying = if (vpn) available - Transport.VPN else emptySet()
 
         return NetworkSnapshot(
             timestampMillis = now,
@@ -101,6 +102,7 @@ class ConnectivityRepository(private val context: Context) {
             cellularGeneration = cellularGenerationOrNull(),
             downstreamKbps = caps.linkDownstreamBandwidthKbps.takeIf { it > 0 },
             upstreamKbps = caps.linkUpstreamBandwidthKbps.takeIf { it > 0 },
+            availableTransports = available,
         )
     }
 
@@ -126,20 +128,23 @@ class ConnectivityRepository(private val context: Context) {
         false
     }
 
+    /**
+     * Every transport Android reports as available right now. Used only to describe the device's
+     * options ("Wi-Fi is also available"); the app never switches between them.
+     */
     @Suppress("DEPRECATION")
-    private fun underlyingTransports(cm: ConnectivityManager): Set<Transport> = try {
-        cm.allNetworks
-            .filterNot { cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true }
-            .mapNotNull { network ->
-                val caps = cm.getNetworkCapabilities(network) ?: return@mapNotNull null
-                when {
-                    caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> Transport.CELLULAR
-                    caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> Transport.WIFI
-                    caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> Transport.ETHERNET
-                    else -> null
-                }
+    private fun availableTransports(cm: ConnectivityManager): Set<Transport> = try {
+        cm.allNetworks.mapNotNull { network ->
+            val caps = cm.getNetworkCapabilities(network) ?: return@mapNotNull null
+            when {
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> Transport.VPN
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> Transport.CELLULAR
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> Transport.WIFI
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> Transport.ETHERNET
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_BLUETOOTH) -> Transport.BLUETOOTH
+                else -> null
             }
-            .toSet()
+        }.toSet()
     } catch (e: RuntimeException) {
         emptySet()
     }

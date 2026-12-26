@@ -17,11 +17,19 @@ import com.auroranet.app.core.optimizer.AssessStep
 import com.auroranet.app.core.optimizer.Capability
 import com.auroranet.app.core.optimizer.LimitNote
 import com.auroranet.app.core.optimizer.MetricKind
+import com.auroranet.app.core.optimizer.OutcomeNarrative
+import com.auroranet.app.core.optimizer.ResolverVerdict
 import com.auroranet.app.core.optimizer.OutcomeVerdict
 import com.auroranet.app.core.optimizer.PrivateDnsMode
 import com.auroranet.app.core.optimizer.RecommendedAction
 import com.auroranet.app.core.optimizer.ResolverCatalog
 import com.auroranet.app.core.optimizer.SettingTarget
+import com.auroranet.app.core.rules.AdvisorNote
+import com.auroranet.app.core.rules.AdvisorRecommendation
+import com.auroranet.app.core.rules.StabilityAdvice
+import com.auroranet.app.core.rules.StabilitySignal
+import com.auroranet.app.core.rules.StabilityState
+import com.auroranet.app.core.rules.StabilityTrend
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -219,6 +227,7 @@ fun messageText(message: UiMessage): String = stringResource(
         UiMessage.ERROR_GENERIC -> R.string.msg_error_generic
         UiMessage.SPEED_ABORTED -> R.string.msg_speed_aborted
         UiMessage.SETTINGS_UNAVAILABLE -> R.string.msg_settings_unavailable
+        UiMessage.BUDGET_EXCEEDED -> R.string.msg_budget_exceeded
     },
 )
 
@@ -361,6 +370,7 @@ fun limitNoteText(note: LimitNote): String = stringResource(
         LimitNote.NO_GUARANTEE -> R.string.limit_no_guarantee
         LimitNote.NO_BUNDLED_SPEED_SERVER -> R.string.limit_no_bundled_speed_server
         LimitNote.PORT_853_BLOCKED -> R.string.limit_port_853_blocked
+        LimitNote.RESOLVER_UNSTABLE -> R.string.limit_resolver_unstable
         LimitNote.PRIVATE_DNS_UNSUPPORTED -> R.string.limit_private_dns_unsupported
     },
 )
@@ -394,6 +404,125 @@ fun metricKindLabel(kind: MetricKind): String = stringResource(
         MetricKind.DNS_MEDIAN_MS -> R.string.metric_dns_median
         MetricKind.LATENCY_MEDIAN_MS -> R.string.metric_latency_median
         MetricKind.PROBE_FAILURE_RATE -> R.string.metric_probe_failures
+    },
+)
+
+@Composable
+fun outcomeNarrativeLabel(narrative: OutcomeNarrative): String = stringResource(
+    when (narrative) {
+        OutcomeNarrative.MEASURED_IMPROVEMENT -> R.string.optimize_narrative_improved
+        OutcomeNarrative.NO_MEASURABLE_IMPROVEMENT -> R.string.optimize_narrative_none
+        OutcomeNarrative.MEASURED_REGRESSION -> R.string.optimize_narrative_regression
+        OutcomeNarrative.MIXED_RESULT -> R.string.optimize_narrative_mixed
+        OutcomeNarrative.INCONCLUSIVE -> R.string.optimize_narrative_inconclusive
+    },
+)
+
+@Composable
+fun resolverVerdictLabel(verdict: ResolverVerdict): String = stringResource(
+    when (verdict) {
+        ResolverVerdict.VALIDATED -> R.string.resolver_verdict_validated
+        ResolverVerdict.SLOW -> R.string.resolver_verdict_slow
+        ResolverVerdict.UNSTABLE -> R.string.resolver_verdict_unstable
+        ResolverVerdict.HOSTNAME_MISMATCH -> R.string.resolver_verdict_hostname
+        ResolverVerdict.UNREACHABLE -> R.string.resolver_verdict_unreachable
+        ResolverVerdict.NOT_MEASURED -> R.string.resolver_verdict_not_measured
+    },
+)
+
+// ---------- Stability monitor ----------
+
+@Composable
+fun stabilityStateLabel(state: StabilityState): String = stringResource(
+    when (state) {
+        StabilityState.COLLECTING -> R.string.stability_state_collecting
+        StabilityState.STABLE -> R.string.stability_state_stable
+        StabilityState.DEGRADED -> R.string.stability_state_degraded
+        StabilityState.UNSTABLE -> R.string.stability_state_unstable
+    },
+)
+
+@Composable
+fun stabilityTrendLabel(trend: StabilityTrend): String = stringResource(
+    when (trend) {
+        StabilityTrend.IMPROVING -> R.string.stability_trend_improving
+        StabilityTrend.STEADY -> R.string.stability_trend_steady
+        StabilityTrend.WORSENING -> R.string.stability_trend_worsening
+        StabilityTrend.UNKNOWN -> R.string.stability_trend_unknown
+    },
+)
+
+@Composable
+fun stabilitySignalLabel(signal: StabilitySignal): String = stringResource(
+    when (signal) {
+        StabilitySignal.FEW_SAMPLES -> R.string.stability_signal_few_samples
+        StabilitySignal.HIGH_MEDIAN -> R.string.stability_signal_high_median
+        StabilitySignal.HIGH_JITTER -> R.string.stability_signal_high_jitter
+        StabilitySignal.PROBE_FAILURES -> R.string.stability_signal_failures
+        StabilitySignal.NETWORK_CHANGED -> R.string.stability_signal_changes
+    },
+)
+
+@Composable
+fun stabilityAdviceTitle(advice: StabilityAdvice): String = stringResource(
+    when (advice) {
+        StabilityAdvice.REFRESH_CONNECTION -> R.string.stability_advice_refresh_title
+        StabilityAdvice.ENABLE_VALIDATED_PRIVATE_DNS -> R.string.stability_advice_dns_title
+        StabilityAdvice.ENABLE_DATA_SAVER -> R.string.stability_advice_data_saver_title
+        StabilityAdvice.CHECK_SIGNAL -> R.string.stability_advice_signal_title
+    },
+)
+
+@Composable
+fun stabilityAdviceBody(advice: StabilityAdvice, measured: Double?): String = when (advice) {
+    StabilityAdvice.REFRESH_CONNECTION -> stringResource(
+        R.string.stability_advice_refresh_body,
+        formatDecimal(measured, 0),
+    )
+    StabilityAdvice.ENABLE_VALIDATED_PRIVATE_DNS -> stringResource(
+        R.string.stability_advice_dns_body,
+        formatDecimal(measured, 0),
+    )
+    StabilityAdvice.ENABLE_DATA_SAVER -> stringResource(R.string.stability_advice_data_saver_body)
+    StabilityAdvice.CHECK_SIGNAL -> stringResource(
+        R.string.stability_advice_signal_body,
+        formatDecimal(measured, 0),
+    )
+}
+
+// ---------- Connection advisor ----------
+
+@Composable
+fun advisorNoteLabel(note: AdvisorNote): String = stringResource(
+    when (note) {
+        AdvisorNote.OFFLINE -> R.string.advisor_note_offline
+        AdvisorNote.CELLULAR_ACTIVE -> R.string.advisor_note_cellular
+        AdvisorNote.WIFI_ACTIVE -> R.string.advisor_note_wifi
+        AdvisorNote.VPN_TUNNEL_ACTIVE -> R.string.advisor_note_vpn
+        AdvisorNote.METERED_LINK -> R.string.advisor_note_metered
+        AdvisorNote.UNMETERED_LINK -> R.string.advisor_note_unmetered
+        AdvisorNote.VALIDATED -> R.string.advisor_note_validated
+        AdvisorNote.NOT_VALIDATED -> R.string.advisor_note_not_validated
+        AdvisorNote.LINK_ESTIMATE -> R.string.advisor_note_link_estimate
+        AdvisorNote.LINK_ESTIMATE_UNAVAILABLE -> R.string.advisor_note_link_estimate_unavailable
+        AdvisorNote.SIGNAL_MEASURED -> R.string.advisor_note_signal_measured
+        AdvisorNote.SIGNAL_UNAVAILABLE -> R.string.advisor_note_signal_unavailable
+        AdvisorNote.SIGNAL_WEAK -> R.string.advisor_note_signal_weak
+        AdvisorNote.COMPARISON_AVAILABLE -> R.string.advisor_note_comparison_available
+        AdvisorNote.COMPARISON_UNAVAILABLE -> R.string.advisor_note_comparison_unavailable
+        AdvisorNote.ENCRYPTED_DNS_VALIDATED -> R.string.advisor_note_dns_validated
+        AdvisorNote.ENCRYPTED_DNS_NOT_VALIDATED -> R.string.advisor_note_dns_not_validated
+        AdvisorNote.ENCRYPTED_DNS_NOT_MEASURED -> R.string.advisor_note_dns_not_measured
+    },
+)
+
+@Composable
+fun advisorRecommendationLabel(recommendation: AdvisorRecommendation): String = stringResource(
+    when (recommendation) {
+        AdvisorRecommendation.FIX_CONNECTION_FIRST -> R.string.advisor_rec_fix_connection
+        AdvisorRecommendation.VALIDATE_DNS_FIRST -> R.string.advisor_rec_validate_dns
+        AdvisorRecommendation.COMPARE_LINKS_MANUALLY -> R.string.advisor_rec_compare
+        AdvisorRecommendation.STAY_ON_CURRENT_LINK -> R.string.advisor_rec_stay
     },
 )
 

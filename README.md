@@ -11,7 +11,7 @@ It never opens a VPN, never asks for root, and never claims a speed-up it did no
 
 - Kotlin 2.0, Jetpack Compose, Material 3, minSdk 26, target/compileSdk 35 (Android 12+ tuned)
 - English + Persian (RTL)
-- 156 JVM tests (including Robolectric composition tests) plus a Compose instrumentation test
+- 235 JVM tests (including Robolectric composition tests) plus a Compose instrumentation test
 - No analytics, no accounts, no backend, no bundled speed-test server
 
 ## Start here: what "optimize" means on Android
@@ -24,7 +24,7 @@ silently "tunes" your phone. Aurora Net is built around what is genuinely possib
 | --- | --- | --- |
 | 1. Assess | Reads the active network, transport, validation, metering, VPN presence, Private DNS state, Data Saver state | yes |
 | 2. Baseline | Measures name-lookup latency and round-trip latency with bounded probes | yes |
-| 3. Validate | Opens a DNS-over-TLS (TCP 853) session to each public resolver and checks it really answers **on this network** | yes |
+| 3. Validate | Opens several DNS-over-TLS (TCP 853) sessions per candidate, with hostname verification, and ranks them by reliability and query latency distribution | yes |
 | 4. Decide | Deterministic rules turn those measurements into at most a few concrete actions | yes |
 | 5. Apply | Opens the exact Android settings screen for the one change that is justified | needs your confirmation |
 | 6. Verify | Reads the setting back, then re-runs the same measurement pass | yes |
@@ -32,8 +32,33 @@ silently "tunes" your phone. Aurora Net is built around what is genuinely possib
 
 The validation step is the reason this is an optimizer and not a tip list: many carriers and captive
 networks block port 853, so blindly recommending "set Private DNS to a public resolver" is how apps
-break people's internet. Aurora Net probes first and refuses to suggest a resolver that does not answer
-here.
+break people's internet. Aurora Net probes first, repeatedly, and refuses to suggest a resolver that
+did not answer *reliably* here — one lucky answer out of three attempts is reported as unreliable, not
+as a recommendation.
+
+## What is new in 2.0
+
+- **Resolver intelligence instead of a single ping.** Each candidate gets up to three TLS sessions,
+  a warm query plus a measured query per session, a certificate/hostname check, success rate, timeout
+  count, median/P95 query latency and handshake cost. The ranking only recommends `VALIDATED`
+  providers; `SLOW`, `UNSTABLE`, `HOSTNAME_MISMATCH` and `UNREACHABLE` are shown with their evidence and
+  never turned into a Private DNS suggestion. The system lookup median sits next to it as the baseline.
+- **Stability monitor** (new screen): one TCP handshake every three seconds for at most twenty samples,
+  only while the screen is open. It classifies the window as stable / degraded / unstable from measured
+  median, jitter, failure rate and network changes, shows the measured value against the threshold, and
+  suggests only actions justified by that window (refresh the connection, use the validated Private DNS,
+  restrict background data, check the network mode).
+- **Connection advisor** (new screen): states cellular/Wi-Fi/VPN, metered, validation, Android's link
+  estimate and signal reading, and whether a Wi-Fi/mobile comparison is even possible. It never
+  switches networks; when a comparison is possible it offers the speed test and discloses the data cost
+  first.
+- **Probe data budget**: a daily ceiling for the app's own probes on metered links, counted from the
+  bytes the probes actually measured, enforced before a speed test starts.
+- **Cheaper passes**: resolver hostnames are resolved through a bounded in-memory cache, probe timeouts
+  follow the measured round trip, and a re-run within three minutes on the same network reuses the
+  resolver results instead of spending data again (the UI says so and offers "Probe again").
+- **Honest outcome wording**: verification now says *measured improvement*, *no measurable improvement*,
+  *measured regression*, *mixed result* or *not enough data* — it never upgrades a noisy delta to a win.
 
 ## Capability matrix (non-root, Android 12+, third-party VPN allowed to stay connected)
 
@@ -79,7 +104,9 @@ routed, or guaranteeing a faster connection.
 | Network | Transport, validation, metering, roaming, VPN, link estimate, insights preview |
 | Signal | RSRP/RSRQ/SINR only when Android exposes them; explicit unavailable states |
 | Tests | Latency, DNS benchmark, speed test (opt-in, byte- and time-capped) |
-| Settings | Theme, permission, history, privacy, honest limitations |
+| Stability | Live foreground-only stability window with measured evidence and suggestions |
+| Advisor | What the current link is, and whether comparing links is even possible |
+| Settings | Theme, permission, probe budget, history, privacy, honest limitations |
 
 ## What it deliberately never does
 
@@ -143,6 +170,7 @@ flowchart LR
     VM --> SIG[SignalRepository]
     VM --> ASSESS[NetworkAssessor]
     ASSESS --> DIAG[LatencyProbe / DnsBenchmark / ResolverProbeClient]
+    VM --> STAB[StabilityMonitorRunner]
     ASSESS --> SYS[SystemNetworkSettings]
     VM --> STORE[Settings + History]
     CONN --> CM[ConnectivityManager]

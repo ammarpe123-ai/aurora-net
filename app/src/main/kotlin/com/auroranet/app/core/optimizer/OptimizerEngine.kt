@@ -152,7 +152,14 @@ object OptimizerEngine {
         add(LimitNote.NO_RADIO_TUNING)
         add(LimitNote.NO_OTHER_APP_ROUTING)
         add(LimitNote.NO_BUNDLED_SPEED_SERVER)
-        if (context.resolverProbes.isNotEmpty() && bestResolver == null) add(LimitNote.PORT_853_BLOCKED)
+        if (context.resolverProbes.isNotEmpty() && bestResolver == null) {
+            // Distinguish "port 853 is blocked" from "a provider answered, but too unreliably to trust".
+            if (context.resolverProbes.any { it.reachable }) {
+                add(LimitNote.RESOLVER_UNSTABLE)
+            } else {
+                add(LimitNote.PORT_853_BLOCKED)
+            }
+        }
         if (context.apiLevel < PRIVATE_DNS_MIN_API) add(LimitNote.PRIVATE_DNS_UNSUPPORTED)
         add(LimitNote.NO_GUARANTEE)
     }

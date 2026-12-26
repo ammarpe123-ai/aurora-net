@@ -61,6 +61,7 @@ enum class LimitNote {
     NO_GUARANTEE,
     NO_BUNDLED_SPEED_SERVER,
     PORT_853_BLOCKED,
+    RESOLVER_UNSTABLE,
     PRIVATE_DNS_UNSUPPORTED,
 }
 
@@ -97,7 +98,13 @@ object PrivateDnsStateParser {
 
 data class ResolverCandidate(val providerId: String, val host: String)
 
-/** Result of an encrypted-DNS (DoT, TCP 853) reachability probe against one candidate. */
+/**
+ * Result of the bounded encrypted-DNS (DoT, TCP 853) measurement against one candidate.
+ *
+ * [rttMillis] is the median *query* round trip measured on an already established TLS session, not
+ * the handshake time, so it can be compared with the name-lookup latency the app also measures.
+ * [handshakeMillis] carries the handshake cost separately instead of hiding it inside the latency.
+ */
 data class ResolverProbe(
     val host: String,
     val providerId: String,
@@ -105,7 +112,30 @@ data class ResolverProbe(
     val rttMillis: Double? = null,
     val errorCode: String? = null,
     val isCurrentSetting: Boolean = false,
-)
+    val attempts: Int = 1,
+    val successes: Int = if (reachable && rttMillis != null) 1 else 0,
+    val timeouts: Int = if (errorCode == ERROR_TIMEOUT) 1 else 0,
+    /** A successful query proves the TLS handshake and hostname verification passed. */
+    val tlsValidated: Boolean = reachable,
+    val hostnameMismatch: Boolean = errorCode == ERROR_HOSTNAME_MISMATCH,
+    val p95Millis: Double? = null,
+    val jitterMillis: Double? = null,
+    val handshakeMillis: Double? = null,
+    val bytesTransferred: Int = 0,
+) {
+    val successRate: Double
+        get() = if (attempts <= 0) 0.0 else successes.toDouble() / attempts.toDouble()
+
+    companion object {
+        const val ERROR_TIMEOUT = "timeout"
+        const val ERROR_TLS_FAILED = "tls_failed"
+        const val ERROR_HOSTNAME_MISMATCH = "hostname_mismatch"
+        const val ERROR_BLOCKED = "blocked"
+        const val ERROR_NO_ANSWER = "no_answer"
+        const val ERROR_RESOLVE_FAILED = "resolve_failed"
+        const val ERROR_BAD_LENGTH = "bad_length"
+    }
+}
 
 data class BaselineMeasurement(
     val dnsMedianMillis: Double?,

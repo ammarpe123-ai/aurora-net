@@ -1,5 +1,43 @@
 # Release and delivery
 
+## Release notes — Aurora Net 2.0 (branch `aurora-net-2-real-optimization`)
+
+Measured improvements, no invented ones. Everything below is implemented and covered by the JVM suite
+unless marked otherwise.
+
+**New**
+
+- Repeated, bounded DNS-over-TLS validation: up to three TLS sessions per candidate, hostname
+  verification, success rate, timeouts, median/P95 query latency and handshake cost. Only `VALIDATED`
+  providers can become a Private DNS suggestion; `SLOW`, `UNSTABLE`, `HOSTNAME_MISMATCH` and
+  `UNREACHABLE` are reported with their evidence. New limit note: *provider answered only part of the
+  attempts, so it will not be pinned*.
+- Stability monitor screen: 20 samples, one TCP handshake every 3 s, foreground only, cancellable;
+  stable/degraded/unstable with measured evidence and justified suggestions.
+- Connection advisor screen: cellular/Wi-Fi/VPN, metered, validation, link estimate, signal, and
+  whether a Wi-Fi/mobile comparison is possible (with the data-cost disclosure). It never switches
+  networks and never touches a VPN.
+- Probe data budget: daily ceiling (default 20 MB, editable, 0 = off) counted from measured probe bytes
+  and enforced before a speed test starts.
+- "Probe again" for a fresh resolver measurement when a run reused earlier results.
+
+**Changed**
+
+- Optimizer re-runs within 3 minutes on the same network fingerprint reuse the resolver probes
+  (the UI says so); the latency baseline is always re-measured.
+- Probe timeouts adapt to the measured round trip (1.5–6 s) instead of a fixed guess.
+- Resolver hostnames are resolved through a bounded LRU cache with a TTL, so repeated passes stop
+  re-resolving the same names.
+- Verification wording is now explicit: measured improvement / no measurable improvement / measured
+  regression / mixed result / not enough data.
+
+**Not changed, on purpose**
+
+- No `VpnService`, tunnel, proxy, packet interception, socket binding or route change.
+- No system-setting writes, no root, no privileged APIs, no new permissions.
+- Encrypted DNS is still presented as a lookup-latency and reliability improvement, never as a
+  throughput gain.
+
 ## Current status
 
 - **No signing configuration is committed.** There are no keystores, no `signingConfigs`, and no
@@ -57,14 +95,15 @@ secrets, which the project rules forbid.
 
 ## Release checklist
 
-- [ ] `./gradlew testDebugUnitTest` green (156 JVM tests)
+- [ ] `./gradlew testDebugUnitTest` green (235 JVM tests)
 - [ ] `./gradlew assembleDebug` green and APK installs on a physical device
 - [ ] Manual QA matrix in [TESTING.md](TESTING.md) executed on a SIM-equipped phone, including the
       optimizer rows (validated DNS suggestion, setting read-back, rollback, port-853-blocked network,
       VPN active)
 - [ ] Manifest still has no `service`/`VpnService` entry (`aapt2 dump xmltree` on the APK)
 - [ ] Permissions unchanged: `INTERNET`, `ACCESS_NETWORK_STATE`, `READ_PHONE_STATE`
-- [ ] Strings updated in both `values/` and `values-fa/` (391 English keys, `app_name` untranslated)
+- [ ] Strings updated in both `values/` and `values-fa/` (`LocalizationParityTest` enforces key and
+      format-argument parity; `app_name` is the only untranslated key)
 - [ ] The app still writes no system setting: `grep -rn "Settings.Global.put" app/src/main` prints nothing
 - [ ] Version code bumped
 - [ ] README limitations still accurate

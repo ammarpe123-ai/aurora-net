@@ -6,9 +6,12 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.auroranet.app.core.model.AuroraSettings
+import com.auroranet.app.core.optimizer.ProbeBudget
+import com.auroranet.app.core.optimizer.ProbeUsage
 import com.auroranet.app.core.model.HistoryRecord
 import com.auroranet.app.core.model.ThemeMode
 import kotlinx.coroutines.flow.Flow
@@ -40,6 +43,7 @@ class SettingsRepository(context: Context) {
             prefs[Keys.THEME_MODE] = next.themeMode.name
             prefs[Keys.KEEP_HISTORY] = next.keepHistory
             prefs[Keys.ONBOARDING_SEEN] = next.onboardingSeen
+            prefs[Keys.DAILY_PROBE_BUDGET_MB] = next.dailyProbeBudgetMb
         }
     }
 
@@ -59,6 +63,7 @@ class SettingsRepository(context: Context) {
                 .getOrDefault(ThemeMode.SYSTEM),
             keepHistory = prefs[Keys.KEEP_HISTORY] ?: defaults.keepHistory,
             onboardingSeen = prefs[Keys.ONBOARDING_SEEN] ?: defaults.onboardingSeen,
+            dailyProbeBudgetMb = prefs[Keys.DAILY_PROBE_BUDGET_MB] ?: defaults.dailyProbeBudgetMb,
         ).sanitized()
     }
 
@@ -75,6 +80,7 @@ class SettingsRepository(context: Context) {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val KEEP_HISTORY = booleanPreferencesKey("keep_history")
         val ONBOARDING_SEEN = booleanPreferencesKey("onboarding_seen")
+        val DAILY_PROBE_BUDGET_MB = intPreferencesKey("daily_probe_budget_mb")
     }
 }
 
@@ -104,5 +110,49 @@ class HistoryRepository(context: Context) {
 
     companion object {
         const val MAX_RECORDS = 200
+    }
+}
+
+/**
+ * Counts the probe bytes the app itself has spent today. Android exposes no per-app usage API, so the
+ * counter is fed only with byte counts the probes actually measured; it is a guard rail, not a meter.
+ */
+class ProbeUsageRepository(context: Context) {
+
+    private val dataStore = context.applicationContext.auroraDataStore
+
+    val usage: Flow<ProbeUsage> = dataStore.data
+        .catch { emit(androidx.datastore.preferences.core.emptyPreferences()) }
+        .map { prefs ->
+            ProbeUsage(
+                dayKey = prefs[Keys.DAY_KEY] ?: "",
+                bytes = prefs[Keys.BYTES] ?: 0L,
+            )
+        }
+
+    suspend fun record(bytes: Long) {
+        if (bytes <= 0) return
+        dataStore.edit { prefs ->
+            val today = ProbeBudget.todayKey()
+            val current = ProbeBudget.normalized(
+                ProbeUsage(dayKey = prefs[Keys.DAY_KEY] ?: "", bytes = prefs[Keys.BYTES] ?: 0L),
+                today,
+            )
+            val next = ProbeBudget.record(current, bytes, today)
+            prefs[Keys.DAY_KEY] = next.dayKey
+            prefs[Keys.BYTES] = next.bytes
+        }
+    }
+
+    suspend fun reset() {
+        dataStore.edit { prefs ->
+            prefs.remove(Keys.DAY_KEY)
+            prefs.remove(Keys.BYTES)
+        }
+    }
+
+    private object Keys {
+        val DAY_KEY = stringPreferencesKey("probe_usage_day")
+        val BYTES = longPreferencesKey("probe_usage_bytes")
     }
 }

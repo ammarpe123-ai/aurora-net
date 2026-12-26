@@ -158,6 +158,31 @@ There is no background monitoring. Network/signal polling lives in the ViewModel
 the UI; the optimizer runs only when you tap it. WorkManager was deliberately not added: a periodic
 sampler would drain battery and imply continuous monitoring the app cannot honestly provide.
 
+The stability monitor is the closest thing to continuous measurement, and it is deliberately not a
+service: it starts when the screen resumes, samples one TCP handshake every three seconds for at most
+twenty samples, and the resume effect cancels it when the screen is paused. There is no foreground
+service, no wake lock and no alarm.
+
+## 9a. What the DNS intelligence can and cannot tell you
+
+- A DoT probe proves the provider answers **from this device, on this network, right now**. It does not
+  prove the provider will still answer in an hour, and it says nothing about a VPN that may later take
+  over name resolution.
+- The measured query round trip is the time between writing the second DNS query and reading its full
+  response on an already-warm TLS session. Handshake cost is reported separately because it dominates
+  the first lookup after the session is idle.
+- Encrypted DNS changes lookup latency and reliability. It does not raise throughput; no DNS change
+  makes a saturated radio faster, and the app never claims otherwise.
+- Repeated probes are bounded: at most three sessions per candidate, a fixed candidate list, a cap on
+  concurrency, and a hard stop on non-transient failures (blocked port, broken hostname).
+
+## 9b. Probe data accounting
+
+Android exposes no per-app data usage API to a normal app. The probe budget therefore counts only the
+bytes the app's own probes measured and reported (`bytesTransferred` on each resolver probe, plus the
+download/upload byte counts of a speed test). It is a guard rail for the user's plan, not a meter, and
+it cannot limit other apps. On an unmetered link the budget is not applied at all.
+
 ## 10. Device notes (Redmi Note 9 Pro, MIUI 12 / Android 12)
 
 - MIUI moves Private DNS to **Settings → Connection & sharing → Private DNS**. The optimizer's steps

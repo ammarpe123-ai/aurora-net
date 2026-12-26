@@ -8,6 +8,9 @@ enum class DeltaVerdict { IMPROVED, NO_CHANGE, WORSE, UNKNOWN }
 
 enum class OutcomeVerdict { IMPROVED, NO_CHANGE, WORSE, MIXED, INCONCLUSIVE }
 
+/** What the app may claim, in words, after comparing two measurement passes. */
+enum class OutcomeNarrative { MEASURED_IMPROVEMENT, NO_MEASURABLE_IMPROVEMENT, MEASURED_REGRESSION, MIXED_RESULT, INCONCLUSIVE }
+
 data class MetricComparison(
     val kind: MetricKind,
     val before: Double?,
@@ -62,5 +65,18 @@ object OutcomeEvaluator {
             worse > 0 -> OutcomeVerdict.WORSE
             else -> OutcomeVerdict.NO_CHANGE
         }
+    }
+
+    /**
+     * The sentence the app may print after a comparison. [NO_MEASURABLE_IMPROVEMENT] is a first-class
+     * result: on a mobile network "nothing changed beyond the noise floor" is the honest answer and
+     * must never be dressed up as a win.
+     */
+    fun narrative(comparisons: List<MetricComparison>): OutcomeNarrative = when (verdict(comparisons)) {
+        OutcomeVerdict.IMPROVED -> OutcomeNarrative.MEASURED_IMPROVEMENT
+        OutcomeVerdict.WORSE -> OutcomeNarrative.MEASURED_REGRESSION
+        OutcomeVerdict.MIXED -> OutcomeNarrative.MIXED_RESULT
+        OutcomeVerdict.NO_CHANGE -> OutcomeNarrative.NO_MEASURABLE_IMPROVEMENT
+        OutcomeVerdict.INCONCLUSIVE -> OutcomeNarrative.INCONCLUSIVE
     }
 }
